@@ -85,7 +85,7 @@ export class ParticleEngine {
     const texture = new THREE.CanvasTexture(canvas);
 
     const material = new THREE.PointsMaterial({
-      size: 0.06,
+      size: 0.05,
       map: texture,
       vertexColors: true,
       blending: THREE.AdditiveBlending,

@@ -2,15 +2,22 @@
 import { Hands } from '@mediapipe/hands';
 import { Camera } from '@mediapipe/camera_utils';
 
-// MediaPipe landmark indices
+// Landmark indices
 const WRIST = 0;
-const THUMB_TIP = 4;
-const INDEX_TIP = 8;
-const MIDDLE_TIP = 12;
-const RING_TIP = 16;
-const PINKY_TIP = 20;
+const INDEX_MCP = 5, INDEX_TIP = 8;
+const MIDDLE_MCP = 9, MIDDLE_TIP = 12;
+const RING_MCP = 13, RING_TIP = 16;
+const PINKY_MCP = 17, PINKY_TIP = 20;
+const THUMB_MCP = 2, THUMB_TIP = 4;
 
-const FINGER_TIPS = [THUMB_TIP, INDEX_TIP, MIDDLE_TIP, RING_TIP, PINKY_TIP];
+// Finger pairs for open/close: [mcp, tip]
+const FINGER_PAIRS = [
+  [THUMB_MCP, THUMB_TIP],
+  [INDEX_MCP, INDEX_TIP],
+  [MIDDLE_MCP, MIDDLE_TIP],
+  [RING_MCP, RING_TIP],
+  [PINKY_MCP, PINKY_TIP],
+];
 
 export class GestureDetector {
   constructor(options = {}) {
@@ -18,20 +25,16 @@ export class GestureDetector {
     this.smoothRatio = 0;
     this.landmarks = null;
     this.handDetected = false;
-    this.onRatioChange = options.onRatioChange || (() => {});
     this.onHandStatusChange = options.onHandStatusChange || (() => {});
     this.videoElement = options.videoElement || null;
 
-    // Direction tracking
-    this._wristX = 0.5;
-    this._wristY = 0.5;
-    this._refWristX = 0.5;
-    this._refWristY = 0.5;
-    this._directionX = 0;
-    this._directionY = 0;
+    // Direction tracking via frame-to-frame wrist delta
+    this._prevWristX = null;
+    this._prevWristY = null;
+    this._rawDirX = 0;
+    this._rawDirY = 0;
     this._smoothDirX = 0;
     this._smoothDirY = 0;
-    this._frameCount = 0;
 
     this.hands = null;
     this.camera = null;
@@ -52,7 +55,6 @@ export class GestureDetector {
 
     this.hands.onResults((results) => this._onResults(results));
 
-    // Use provided video element or find it
     const video = this.videoElement || document.getElementById('webcam');
     if (!video) {
       console.error('No video element found for GestureDetector');
@@ -77,70 +79,77 @@ export class GestureDetector {
       if (!this.handDetected) {
         this.handDetected = true;
         this.onHandStatusChange(true);
+        this._prevWristX = null; // reset on re-entry
+        this._prevWristY = null;
       }
 
       this.landmarks = lm;
 
-      // Track wrist position for direction
-      this._wristX = lm[WRIST].x;
-      this._wristY = lm[WRIST].y;
+      // --- Direction: frame-to-frame wrist delta ---
+      const wx = lm[WRIST].x;
+      const wy = lm[WRIST].y;
 
-      // Update reference every 30 frames (~1 second)
-      this._frameCount++;
-      if (this._frameCount % 30 === 0) {
-        this._refWristX = this._wristX;
-        this._refWristY = this._wristY;
+      if (this._prevWristX !== null) {
+        // Raw delta (in normalized coords, ~0-1 range), multiply to amplify
+        const rawDx = (wx - this._prevWristX) * 25;
+        const rawDy = (this._prevWristY - wy) * 25;  // inverted: y down in MediaPipe
+        // Clamp to [-1, 1] and smooth via exponential average
+        this._rawDirX = Math.max(-1, Math.min(1, this._rawDirX * 0.6 + rawDx * 0.4));
+        this._rawDirY = Math.max(-1, Math.min(1, this._rawDirY * 0.6 + rawDy * 0.4));
       }
 
-      // Direction: offset from reference position (-1 to 1)
-      this._directionX = Math.max(-1, Math.min(1, (this._wristX - this._refWristX) * 10));
-      this._directionY = Math.max(-1, Math.min(1, (this._refWristY - this._wristY) * 10));
+      this._prevWristX = wx;
+      this._prevWristY = wy;
 
-      // Calculate open ratio: average fingertip distance to wrist
-      const wrist = lm[WRIST];
+      // --- Open/Close: fingertip-to-MCP distance (position-independent) ---
       let totalDist = 0;
-
-      for (const tipIdx of FINGER_TIPS) {
+      for (const [mcpIdx, tipIdx] of FINGER_PAIRS) {
+        const mcp = lm[mcpIdx];
         const tip = lm[tipIdx];
-        const dx = tip.x - wrist.x;
-        const dy = tip.y - wrist.y;
-        const dz = (tip.z || 0) - (wrist.z || 0);
+        const dx = tip.x - mcp.x;
+        const dy = tip.y - mcp.y;
+        const dz = (tip.z || 0) - (mcp.z || 0);
         totalDist += Math.sqrt(dx * dx + dy * dy + dz * dz);
       }
 
-      const avgDist = totalDist / FINGER_TIPS.length;
-      // Normalize: ~0.15 = fist, ~0.45 = fully open
-      this.openRatio = Math.max(0, Math.min(1, (avgDist - 0.15) / 0.3));
+      const avgDist = totalDist / FINGER_PAIRS.length;
+      // Fist: MCP-to-tip ~0.08-0.12, Open: ~0.25-0.35
+      this.openRatio = Math.max(0, Math.min(1, (avgDist - 0.10) / 0.22));
     } else {
       if (this.handDetected) {
         this.handDetected = false;
         this.onHandStatusChange(false);
+        this._prevWristX = null;
+        this._prevWristY = null;
+        this._rawDirX = 0;
+        this._rawDirY = 0;
       }
     }
   }
 
+  /** Smoothed open/close ratio (0=fist, 1=open) */
   getOpenRatio() {
-    const SMOOTH = 0.15;
+    const SMOOTH = 0.2;
     this.smoothRatio += (this.openRatio - this.smoothRatio) * SMOOTH;
     return this.smoothRatio;
   }
 
   /**
-   * Get smoothed hand direction vector.
-   * Returns {dx, dy} where dx/dy range from -1 to 1.
-   * dx > 0 = hand moved right, dy > 0 = hand moved up.
+   * Smoothed hand direction vector.
+   * Returns {dx, dy} each in [-1, 1].
+   * dx>0=right, dy>0=up.
    */
   getDirection() {
-    const SMOOTH = 0.12;
-    this._smoothDirX += (this._directionX - this._smoothDirX) * SMOOTH;
-    this._smoothDirY += (this._directionY - this._smoothDirY) * SMOOTH;
+    const SMOOTH = 0.25;
+    this._smoothDirX += (this._rawDirX - this._smoothDirX) * SMOOTH;
+    this._smoothDirY += (this._rawDirY - this._smoothDirY) * SMOOTH;
     return { dx: this._smoothDirX, dy: this._smoothDirY };
   }
 
+  /** Draw hand skeleton on canvas (no clear — caller draws video first) */
   drawSkeleton(ctx, canvasWidth, canvasHeight) {
     if (!this.landmarks) return;
 
-    // Do NOT clear — video frame was already drawn behind us
     ctx.save();
 
     const connections = [
@@ -175,11 +184,7 @@ export class GestureDetector {
   }
 
   stop() {
-    if (this.camera) {
-      this.camera.stop();
-    }
-    if (this.hands) {
-      this.hands.close();
-    }
+    if (this.camera) this.camera.stop();
+    if (this.hands) this.hands.close();
   }
 }

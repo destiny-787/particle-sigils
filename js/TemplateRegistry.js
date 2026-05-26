@@ -11,7 +11,8 @@ export class TemplateRegistry {
   }
 
   generate(name) {
-    if (this.cache[name]) return new Float32Array(this.cache[name]);
+    // Always regenerate (caching caused stale coords after edits)
+    // if (this.cache[name]) return new Float32Array(this.cache[name]);
 
     let positions;
     switch (name) {
@@ -31,12 +32,12 @@ export class TemplateRegistry {
     const arr = new Float32Array(PARTICLE_COUNT * 3);
     for (let i = 0; i < PARTICLE_COUNT; i++) {
       const t = Math.random() * Math.PI * 2;
-      const scale = 0.16 + Math.random() * 0.04;
+      const scale = 0.055 + Math.random() * 0.015;
       const x = 16 * Math.pow(Math.sin(t), 3);
       const y = 13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t);
       arr[i * 3] = x * scale;
       arr[i * 3 + 1] = y * scale;
-      arr[i * 3 + 2] = (Math.random() - 0.5) * 2.5 * scale;
+      arr[i * 3 + 2] = (Math.random() - 0.5) * 1.2 * scale;
     }
     return arr;
   }
@@ -49,7 +50,7 @@ export class TemplateRegistry {
 
     for (let i = 0; i < PARTICLE_COUNT; i++) {
       const layer = Math.floor(i / perLayer);
-      const radius = 0.3 + (layer / layers) * 1.2;
+      const radius = 0.15 + (layer / layers) * 0.7;
       const theta = Math.random() * Math.PI * 2;
       const petalEffect = Math.cos(petals * theta);
       const r = radius * (0.4 + 0.6 * Math.abs(petalEffect));
@@ -70,7 +71,7 @@ export class TemplateRegistry {
       const y = 1 - (i / (planetCount - 1)) * 2;
       const radiusAtY = Math.sqrt(1 - y * y);
       const theta = phi_golden * i;
-      const r = 0.55 + Math.random() * 0.05;
+      const r = 0.4 + Math.random() * 0.04;
       arr[i * 3] = Math.cos(theta) * radiusAtY * r;
       arr[i * 3 + 1] = y * r;
       arr[i * 3 + 2] = Math.sin(theta) * radiusAtY * r;
@@ -80,7 +81,7 @@ export class TemplateRegistry {
       const u1 = Math.random();
       const u2 = Math.random();
       const gaussian = Math.sqrt(-2 * Math.log(u1 || 0.0001)) * Math.cos(2 * Math.PI * u2);
-      const ringRadius = 1.15 + gaussian * 0.12;
+      const ringRadius = 0.82 + gaussian * 0.10;
       const angle = Math.random() * Math.PI * 2;
       arr[i * 3] = Math.cos(angle) * ringRadius;
       arr[i * 3 + 1] = (Math.random() - 0.5) * 0.08;
@@ -131,7 +132,7 @@ export class TemplateRegistry {
     for (let i = 0; i < PARTICLE_COUNT; i++) {
       const theta = Math.random() * Math.PI * 2;
       const phi = Math.acos(2 * Math.random() - 1);
-      const dist = 0.1 + Math.random() * 1.4;
+      const dist = 0.08 + Math.random() * 1.0;
       arr[i * 3] = Math.sin(phi) * Math.cos(theta) * dist;
       arr[i * 3 + 1] = Math.sin(phi) * Math.sin(theta) * dist;
       arr[i * 3 + 2] = Math.cos(phi) * dist;

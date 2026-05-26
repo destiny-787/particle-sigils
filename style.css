@@ -1,0 +1,193 @@
+*, *::before, *::after {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: #000;
+  color: #e0e0e0;
+  overflow: hidden;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  user-select: none;
+}
+
+#canvas-container {
+  flex: 1;
+  position: relative;
+}
+
+#canvas-container canvas {
+  display: block;
+}
+
+/* Bottom Control Bar */
+#control-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 20px;
+  background: linear-gradient(180deg, rgba(10,10,20,0.95), rgba(15,15,30,0.98));
+  border-top: 1px solid rgba(255,255,255,0.06);
+  backdrop-filter: blur(10px);
+  flex-shrink: 0;
+}
+
+.bar-label {
+  color: #666;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-right: 4px;
+}
+
+/* Template Pills */
+#template-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pill {
+  background: rgba(255,255,255,0.05);
+  color: #888;
+  border: 1px solid transparent;
+  padding: 5px 14px;
+  border-radius: 20px;
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.25s ease;
+  white-space: nowrap;
+}
+
+.pill:hover {
+  color: #ccc;
+  background: rgba(255,255,255,0.1);
+}
+
+.pill.active {
+  color: #e94560;
+  background: rgba(233,69,96,0.12);
+  border-color: rgba(233,69,96,0.35);
+}
+
+/* Divider */
+.bar-divider {
+  width: 1px;
+  height: 20px;
+  background: rgba(255,255,255,0.08);
+  flex-shrink: 0;
+}
+
+/* Color Swatches */
+#color-swatches {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  cursor: pointer;
+  border: 2px solid transparent;
+  transition: all 0.2s ease;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.swatch:hover {
+  transform: scale(1.15);
+}
+
+.swatch.active {
+  border-color: rgba(255,255,255,0.4);
+  box-shadow: 0 0 8px currentColor;
+}
+
+.custom-swatch {
+  border: 1px dashed rgba(255,255,255,0.2);
+  background: transparent !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  cursor: pointer;
+}
+
+.custom-swatch span {
+  color: #555;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.custom-swatch input[type="color"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+}
+
+/* Gesture Indicator */
+#gesture-indicator {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.gesture-bar-track {
+  width: 100px;
+  height: 6px;
+  background: rgba(255,255,255,0.08);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.gesture-bar-fill {
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, #16c79a, #e94560);
+  border-radius: 3px;
+  transition: width 0.1s linear;
+}
+
+.gesture-label {
+  color: #ccc;
+  font-size: 11px;
+  min-width: 30px;
+}
+
+/* Webcam PIP */
+#webcam-pip {
+  position: absolute;
+  bottom: 72px;
+  right: 16px;
+  width: 160px;
+  height: 120px;
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.1);
+  background: #111;
+  object-fit: cover;
+  z-index: 10;
+}
+
+#no-hand-overlay {
+  position: absolute;
+  bottom: 86px;
+  right: 26px;
+  color: rgba(255,255,255,0.5);
+  font-size: 10px;
+  z-index: 11;
+  pointer-events: none;
+}
+
+#no-hand-overlay.hidden {
+  display: none;
+}

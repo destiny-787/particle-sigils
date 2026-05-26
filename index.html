@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3D Particle Gesture</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div id="canvas-container"></div>
+  <div id="control-bar">
+    <div id="template-pills">
+      <span class="bar-label">Templates</span>
+      <button class="pill active" data-template="heart">Heart</button>
+      <button class="pill" data-template="flower">Flower</button>
+      <button class="pill" data-template="saturn">Saturn</button>
+      <button class="pill" data-template="buddha">Buddha</button>
+      <button class="pill" data-template="firework">Firework</button>
+    </div>
+    <div class="bar-divider"></div>
+    <div id="color-swatches">
+      <span class="bar-label">Color</span>
+      <span class="swatch active" data-color="#e94560" style="background:#e94560"></span>
+      <span class="swatch" data-color="#a855f7" style="background:#a855f7"></span>
+      <span class="swatch" data-color="#16c79a" style="background:#16c79a"></span>
+      <span class="swatch" data-color="#f0a500" style="background:#f0a500"></span>
+      <span class="swatch" data-color="#4ea8de" style="background:#4ea8de"></span>
+      <label class="swatch custom-swatch" title="Custom color">
+        <span>+</span>
+        <input type="color" id="custom-color" value="#e94560">
+      </label>
+    </div>
+    <div class="bar-divider"></div>
+    <div id="gesture-indicator">
+      <span class="bar-label">Hand</span>
+      <div class="gesture-bar-track">
+        <div class="gesture-bar-fill" id="gesture-fill"></div>
+      </div>
+      <span class="gesture-label" id="gesture-label">Fist</span>
+    </div>
+  </div>
+  <video id="webcam" autoplay playsinline style="display:none"></video>
+  <canvas id="webcam-pip" width="160" height="120"></canvas>
+  <div id="no-hand-overlay">No hand detected</div>
+
+  <script type="module" src="/main.js"></script>
+</body>
+</html>

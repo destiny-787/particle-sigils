@@ -125,7 +125,7 @@ export class ParticleEngine {
    * @param {number} ratio - 0 (fist) to 1 (open hand)
    */
   setSpreadRatio(ratio) {
-    this.targetSpread = 1.2 + ratio * 2.8; // maps 0→1.2, 1→4.0
+    this.targetSpread = 1.0 + ratio * 1.8; // fist→1.0 (original), open→2.8 (fills screen)
   }
 
   /**
@@ -181,12 +181,9 @@ export class ParticleEngine {
     this._rotVelX += (this._targetRotVelX - this._rotVelX) * 0.1;
     this._rotVelY += (this._targetRotVelY - this._rotVelY) * 0.1;
 
-    // Auto-rotation when no gesture direction
-    const autoRotY = Math.abs(this._targetRotVelY) < 0.001 ? 0.0015 : 0;
-    const autoRotX = Math.abs(this._targetRotVelX) < 0.001 ? 0.0008 : 0;
-
-    this.points.rotation.y += this._rotVelY + autoRotY;
-    this.points.rotation.x += this._rotVelX + autoRotX;
+    // Only rotate when gesture direction is active; stay still otherwise
+    this.points.rotation.y += this._rotVelY;
+    this.points.rotation.x += this._rotVelX;
 
     this.renderer.render(this.scene, this.camera);
   }

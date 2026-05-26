@@ -76,10 +76,12 @@ function loop() {
   particleEngine.setSpreadRatio(openRatio);
   controlPanel.updateGestureBar(openRatio);
 
-  // Gesture direction → rotation
+  // Gesture direction → rotation (stop when no hand)
   if (gestureDetector.handDetected) {
     const { dx, dy } = gestureDetector.getDirection();
     particleEngine.setRotationVelocity(dx, dy);
+  } else {
+    particleEngine.setRotationVelocity(0, 0);
   }
 
   // Update PIP every 3 frames (~20fps for webcam overlay)
@@ -103,8 +105,8 @@ function enableMouseFallback(engine) {
   document.addEventListener('wheel', (e) => {
     const current = engine.targetSpread;
     const delta = e.deltaY > 0 ? -0.1 : 0.1;
-    const newVal = Math.max(1.2, Math.min(4.0, current + delta));
-    engine.setSpreadRatio((newVal - 1.2) / 2.8);
+    const newVal = Math.max(1.0, Math.min(2.8, current + delta));
+    engine.setSpreadRatio((newVal - 1.0) / 1.8);
   });
   console.log('Mouse fallback enabled: move mouse X for spread, scroll for fine control');
 }

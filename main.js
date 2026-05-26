@@ -38,13 +38,14 @@ const pipCanvas = document.getElementById('webcam-pip');
 const pipCtx = pipCanvas.getContext('2d');
 
 function drawPIP() {
-  // Draw webcam feed mirrored
+  // Draw webcam feed mirrored (clears previous frame)
+  pipCtx.clearRect(0, 0, pipCanvas.width, pipCanvas.height);
   pipCtx.save();
   pipCtx.scale(-1, 1);
   pipCtx.drawImage(video, -pipCanvas.width, 0, pipCanvas.width, pipCanvas.height);
   pipCtx.restore();
 
-  // Draw hand skeleton overlay
+  // Draw hand skeleton overlay on top of video
   if (gestureDetector.handDetected) {
     gestureDetector.drawSkeleton(pipCtx, pipCanvas.width, pipCanvas.height);
   }
@@ -75,6 +76,12 @@ function loop() {
   particleEngine.setSpreadRatio(openRatio);
   controlPanel.updateGestureBar(openRatio);
 
+  // Gesture direction → rotation
+  if (gestureDetector.handDetected) {
+    const { dx, dy } = gestureDetector.getDirection();
+    particleEngine.setRotationVelocity(dx, dy);
+  }
+
   // Update PIP every 3 frames (~20fps for webcam overlay)
   pipFrameCounter++;
   if (pipFrameCounter % 3 === 0) {
@@ -95,9 +102,9 @@ function enableMouseFallback(engine) {
   });
   document.addEventListener('wheel', (e) => {
     const current = engine.targetSpread;
-    const delta = e.deltaY > 0 ? -0.05 : 0.05;
-    const newVal = Math.max(0.3, Math.min(1.5, current + delta));
-    engine.setSpreadRatio((newVal - 0.3) / 1.2);
+    const delta = e.deltaY > 0 ? -0.1 : 0.1;
+    const newVal = Math.max(1.2, Math.min(4.0, current + delta));
+    engine.setSpreadRatio((newVal - 1.2) / 2.8);
   });
   console.log('Mouse fallback enabled: move mouse X for spread, scroll for fine control');
 }

@@ -12,6 +12,12 @@ export class ParticleEngine {
     this.basePositions = new Float32Array(PARTICLE_COUNT * 3);
     this.currentPositions = new Float32Array(PARTICLE_COUNT * 3);
 
+    // Rotation velocity from gesture direction
+    this._rotVelX = 0;
+    this._rotVelY = 0;
+    this._targetRotVelX = 0;
+    this._targetRotVelY = 0;
+
     this._initScene();
     this._initParticles();
 
@@ -79,7 +85,7 @@ export class ParticleEngine {
     const texture = new THREE.CanvasTexture(canvas);
 
     const material = new THREE.PointsMaterial({
-      size: 0.04,
+      size: 0.06,
       map: texture,
       vertexColors: true,
       blending: THREE.AdditiveBlending,
@@ -119,7 +125,17 @@ export class ParticleEngine {
    * @param {number} ratio - 0 (fist) to 1 (open hand)
    */
   setSpreadRatio(ratio) {
-    this.targetSpread = 0.3 + ratio * 1.2; // maps 0→0.3, 1→1.5
+    this.targetSpread = 1.2 + ratio * 2.8; // maps 0→1.2, 1→4.0
+  }
+
+  /**
+   * Set rotation velocity from hand direction.
+   * @param {number} dx - horizontal direction (-1 left, +1 right)
+   * @param {number} dy - vertical direction (-1 down, +1 up)
+   */
+  setRotationVelocity(dx, dy) {
+    this._targetRotVelX = dy * 0.02; // up/down → rotate around X
+    this._targetRotVelY = dx * 0.02; // left/right → rotate around Y
   }
 
   /**
@@ -161,9 +177,16 @@ export class ParticleEngine {
 
     this.points.geometry.attributes.position.needsUpdate = true;
 
-    // Gentle auto-rotation
-    this.points.rotation.y += 0.0015;
-    this.points.rotation.x += 0.0008;
+    // Rotation: smooth direction-driven velocity, with gentle auto-rotation fallback
+    this._rotVelX += (this._targetRotVelX - this._rotVelX) * 0.1;
+    this._rotVelY += (this._targetRotVelY - this._rotVelY) * 0.1;
+
+    // Auto-rotation when no gesture direction
+    const autoRotY = Math.abs(this._targetRotVelY) < 0.001 ? 0.0015 : 0;
+    const autoRotX = Math.abs(this._targetRotVelX) < 0.001 ? 0.0008 : 0;
+
+    this.points.rotation.y += this._rotVelY + autoRotY;
+    this.points.rotation.x += this._rotVelX + autoRotX;
 
     this.renderer.render(this.scene, this.camera);
   }

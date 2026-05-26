@@ -22,6 +22,17 @@ export class GestureDetector {
     this.onHandStatusChange = options.onHandStatusChange || (() => {});
     this.videoElement = options.videoElement || null;
 
+    // Direction tracking
+    this._wristX = 0.5;
+    this._wristY = 0.5;
+    this._refWristX = 0.5;
+    this._refWristY = 0.5;
+    this._directionX = 0;
+    this._directionY = 0;
+    this._smoothDirX = 0;
+    this._smoothDirY = 0;
+    this._frameCount = 0;
+
     this.hands = null;
     this.camera = null;
   }
@@ -70,6 +81,21 @@ export class GestureDetector {
 
       this.landmarks = lm;
 
+      // Track wrist position for direction
+      this._wristX = lm[WRIST].x;
+      this._wristY = lm[WRIST].y;
+
+      // Update reference every 30 frames (~1 second)
+      this._frameCount++;
+      if (this._frameCount % 30 === 0) {
+        this._refWristX = this._wristX;
+        this._refWristY = this._wristY;
+      }
+
+      // Direction: offset from reference position (-1 to 1)
+      this._directionX = Math.max(-1, Math.min(1, (this._wristX - this._refWristX) * 10));
+      this._directionY = Math.max(-1, Math.min(1, (this._refWristY - this._wristY) * 10));
+
       // Calculate open ratio: average fingertip distance to wrist
       const wrist = lm[WRIST];
       let totalDist = 0;
@@ -99,10 +125,22 @@ export class GestureDetector {
     return this.smoothRatio;
   }
 
+  /**
+   * Get smoothed hand direction vector.
+   * Returns {dx, dy} where dx/dy range from -1 to 1.
+   * dx > 0 = hand moved right, dy > 0 = hand moved up.
+   */
+  getDirection() {
+    const SMOOTH = 0.12;
+    this._smoothDirX += (this._directionX - this._smoothDirX) * SMOOTH;
+    this._smoothDirY += (this._directionY - this._smoothDirY) * SMOOTH;
+    return { dx: this._smoothDirX, dy: this._smoothDirY };
+  }
+
   drawSkeleton(ctx, canvasWidth, canvasHeight) {
     if (!this.landmarks) return;
 
-    ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+    // Do NOT clear — video frame was already drawn behind us
     ctx.save();
 
     const connections = [

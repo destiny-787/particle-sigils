@@ -14,9 +14,9 @@ export class ParticleEngine {
 
     this._initScene();
     this._initParticles();
-    this._initLights();
 
-    window.addEventListener('resize', () => this._onResize());
+    this._boundResize = () => this._onResize();
+    window.addEventListener('resize', this._boundResize);
   }
 
   _initScene() {
@@ -90,13 +90,6 @@ export class ParticleEngine {
 
     this.points = new THREE.Points(geometry, material);
     this.scene.add(this.points);
-  }
-
-  _initLights() {
-    // Ambient for subtle fill
-    this.scene.add(new THREE.AmbientLight(0x222244, 0.5));
-    // Particles use vertex colors, so lights don't directly affect them,
-    // but included for any future mesh additions
   }
 
   _onResize() {
@@ -181,8 +174,11 @@ export class ParticleEngine {
   }
 
   dispose() {
-    this.renderer.dispose();
-    this.points.geometry.dispose();
+    window.removeEventListener('resize', this._boundResize);
+    this.scene.remove(this.points);
+    if (this.points.material.map) this.points.material.map.dispose();
     this.points.material.dispose();
+    this.points.geometry.dispose();
+    this.renderer.dispose();
   }
 }

@@ -4,8 +4,8 @@
 import * as THREE from 'three';
 
 const TOTAL_PARTICLES = 720;
-const TRAIL_FRAMES = 5;
-const TRAIL_FRAMES_METEOR = 10;
+const TRAIL_FRAMES = 6;
+const TRAIL_FRAMES_METEOR = 15;
 const TRANSITION_MS = 1000;
 
 export class ParticleEngine {
@@ -425,11 +425,11 @@ export class ParticleEngine {
           const newPos = swordArmy.getPositions('SNAKE');
           // Soft lerp for fluid following — body trails behind head movement
           for (let i = 0; i < TOTAL_PARTICLES * 3; i++) {
-            this.basePositions[i] += (newPos[i] - this.basePositions[i]) * 0.45;
+            this.basePositions[i] += (newPos[i] - this.basePositions[i]) * 0.22;
           }
           this._lastSnakeUpdate = now;
         }
-        this._maxTrailFrames = TRAIL_FRAMES * 2;
+        this._maxTrailFrames = TRAIL_FRAMES_METEOR; // 15 frames = long visible trail
         break;
       }
     }
@@ -461,7 +461,7 @@ export class ParticleEngine {
     }
 
     // 6. Dynamic particle size
-    const sizeMap = { BALL: 0.24, SCATTER: 0.28, METEOR: 0.30, SNAKE: 0.26 };
+    const sizeMap = { BALL: 0.24, SCATTER: 0.28, METEOR: 0.30, SNAKE: 0.30 };
     this.points.material.size = sizeMap[this.currentMode] || 0.22;
 
     // 7. Subtle camera sway for immersion

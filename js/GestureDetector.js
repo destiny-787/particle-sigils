@@ -44,9 +44,10 @@ export class GestureDetector {
     this._handVelocityY = 0;
     this._lastMode = 'BALL';
 
-    // Mode debounce (short — 120ms)
+    // Mode debounce (short — 80ms)
     this._pendingMode = null;
     this._debounceStart = 0;
+    this._snakeLossFrames = 0;   // consecutive 0-count frames while in SNAKE
 
     this.hands = null;
     this.camera = null;
@@ -228,16 +229,27 @@ export class GestureDetector {
     // 0=fist(BALL), 1=pointing(SNAKE), 4+=open(METEOR/SCATTER)
     let target;
     if (extCount === 0) {
-      target = 'BALL';
-    } else if (extCount === 1) {
-      target = 'SNAKE';
-    } else if (extCount >= 4 && isMovingDown) {
-      target = 'METEOR';
-    } else if (extCount >= 4) {
-      target = 'SCATTER';
+      // SNAKE→BALL guard: require 5+ consecutive 0-count frames
+      // Prevents momentary tracking loss from switching modes
+      if (this._lastMode === 'SNAKE') {
+        this._snakeLossFrames++;
+        target = this._snakeLossFrames >= 5 ? 'BALL' : 'SNAKE';
+      } else {
+        this._snakeLossFrames = 0;
+        target = 'BALL';
+      }
     } else {
-      // 2-3 fingers: ambiguous — stick with pending target to avoid resetting debounce
-      target = this._pendingMode || this._lastMode;
+      this._snakeLossFrames = 0;
+      if (extCount === 1) {
+        target = 'SNAKE';
+      } else if (extCount >= 4 && isMovingDown) {
+        target = 'METEOR';
+      } else if (extCount >= 4) {
+        target = 'SCATTER';
+      } else {
+        // 2-3 fingers: ambiguous — stick with pending target to avoid resetting debounce
+        target = this._pendingMode || this._lastMode;
+      }
     }
 
     // 80ms debounce — faster response

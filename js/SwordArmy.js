@@ -28,7 +28,7 @@ export class SwordArmy {
     this._snakeVelZ = 0;
     this._snakeYaw = 0;          // horizontal facing angle
     this._snakePitch = 0;        // vertical facing angle
-    this._snakeSpeed = 4.0;      // head speed
+    this._snakeSpeed = 2.2;      // head speed — slow enough to see individual swords
 
     // Initialize path with a straight vertical line so snake is visible immediately
     this._initSnakePath();
@@ -127,9 +127,9 @@ export class SwordArmy {
     const pathLen = this._snakePathLen;
     if (pathLen < 2) return;
 
-    // Elliptical cross-section semi-axes (wider horizontally)
-    const a = 0.50;  // horizontal radius
-    const b = 0.22;  // vertical radius
+    // Elliptical cross-section semi-axes — larger for visible gaps
+    const a = 0.72;  // horizontal radius
+    const b = 0.32;  // vertical radius
 
     for (let i = 0; i < SWORD_COUNT; i++) {
       // Position along path: 0 = head, 1 = tail

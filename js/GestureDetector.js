@@ -1,27 +1,27 @@
 // js/GestureDetector.js
+// Finger extension: project tip onto MCP→PIP direction.
+// Orientation-invariant — works regardless of hand rotation.
 import { Hands } from '@mediapipe/hands';
 import { Camera } from '@mediapipe/camera_utils';
 
 // Landmark indices
 const WRIST = 0;
-const INDEX_MCP = 5, INDEX_PIP = 6, INDEX_TIP = 8;
+const INDEX_MCP = 5,  INDEX_PIP = 6,  INDEX_TIP = 8;
 const MIDDLE_MCP = 9, MIDDLE_PIP = 10, MIDDLE_TIP = 12;
-const RING_MCP = 13, RING_PIP = 14, RING_TIP = 16;
-const PINKY_MCP = 17, PINKY_PIP = 18, PINKY_TIP = 20;
-const THUMB_CMC = 1, THUMB_MCP = 2, THUMB_IP = 3, THUMB_TIP = 4;
+const RING_MCP = 13,   RING_PIP = 14,   RING_TIP = 16;
+const PINKY_MCP = 17,  PINKY_PIP = 18,  PINKY_TIP = 20;
+const THUMB_MCP = 2,   THUMB_IP = 3,    THUMB_TIP = 4;
 
-// Each finger: [mcp, pip, tip]
+// Four non-thumb fingers: [mcp, pip, tip]
 const FINGERS = [
-  [THUMB_MCP, THUMB_IP, THUMB_TIP],   // thumb (no PIP, use IP)
-  [INDEX_MCP, INDEX_PIP, INDEX_TIP],
+  [INDEX_MCP,  INDEX_PIP,  INDEX_TIP],
   [MIDDLE_MCP, MIDDLE_PIP, MIDDLE_TIP],
-  [RING_MCP, RING_PIP, RING_TIP],
-  [PINKY_MCP, PINKY_PIP, PINKY_TIP],
+  [RING_MCP,   RING_PIP,   RING_TIP],
+  [PINKY_MCP,  PINKY_PIP,  PINKY_TIP],
 ];
 
-// Ratio threshold: tip-to-wrist / mcp-to-wrist must exceed this to count as extended.
-// Orientation-invariant — works regardless of hand rotation or distance.
-const EXTEND_RATIO = 1.25;
+// Thumb check uses MCP→IP direction (thumb has no PIP)
+const THUMB = [THUMB_MCP, THUMB_IP, THUMB_TIP];
 
 export class GestureDetector {
   constructor(options = {}) {
@@ -38,13 +38,13 @@ export class GestureDetector {
     this._smoothDirX = 0;
     this._smoothDirY = 0;
 
-    // Velocity tracking for downward swipe
+    // Velocity for downward swipe
     this._prevWristY = null;
     this._prevWristTime = 0;
     this._handVelocityY = 0;
     this._lastMode = 'BALL';
 
-    // Mode debounce
+    // Mode debounce (short — 120ms)
     this._pendingMode = null;
     this._debounceStart = 0;
 
@@ -94,20 +94,23 @@ export class GestureDetector {
       }
 
       this.landmarks = lm;
-      const wx = lm[WRIST].x, wy = lm[WRIST].y, wz = lm[WRIST].z || 0;
 
-      // --- Direction: always track, use index+middle finger midpoint vs wrist ---
+      // --- Direction: wrist → index+middle fingertip midpoint ---
+      const wx = lm[WRIST].x, wy = lm[WRIST].y;
       const midTipX = (lm[INDEX_TIP].x + lm[MIDDLE_TIP].x) / 2;
       const midTipY = (lm[INDEX_TIP].y + lm[MIDDLE_TIP].y) / 2;
-      const rawDx = (wx - midTipX) * 6;
-      const rawDy = (midTipY - wy) * 6;
+      // Direction from fingertips toward wrist = pointing direction
+      const rawDx = (wx - midTipX) * 5;
+      const rawDy = (midTipY - wy) * 5;
 
-      this._rawDirX += (rawDx - this._rawDirX) * 0.25;
-      this._rawDirY += (rawDy - this._rawDirY) * 0.25;
+      // Smooth direction with fast EMA
+      const dirSpeed = 0.35;
+      this._rawDirX += (rawDx - this._rawDirX) * dirSpeed;
+      this._rawDirY += (rawDy - this._rawDirY) * dirSpeed;
       this._rawDirX = Math.max(-1, Math.min(1, this._rawDirX));
       this._rawDirY = Math.max(-1, Math.min(1, this._rawDirY));
 
-      // --- Hand Y velocity (for meteor detection) ---
+      // --- Hand Y velocity (for meteor) ---
       const now = performance.now();
       if (this._prevWristY !== null) {
         const dt = now - this._prevWristTime;
@@ -123,14 +126,12 @@ export class GestureDetector {
         this._handVelocityY = 0;
       }
 
-      // --- Open/Close ratio from average finger extension ratio ---
-      let totalRatio = 0;
-      for (const [mcpIdx, pipIdx, tipIdx] of FINGERS) {
-        totalRatio += this._fingerExtendRatio(lm, mcpIdx, tipIdx, wx, wy, wz);
+      // --- Open/close ratio: average extension of 4 fingers ---
+      let totalExt = 0;
+      for (const [mcp, pip, tip] of FINGERS) {
+        totalExt += this._fingerExtension(lm, mcp, pip, tip);
       }
-      const avgRatio = totalRatio / FINGERS.length;
-      // Map ratio from [0.8 (curled), 2.0 (fully extended)] to [0, 1]
-      this.openRatio = Math.max(0, Math.min(1, (avgRatio - 0.9) / 0.9));
+      this.openRatio = Math.max(0, Math.min(1, totalExt / FINGERS.length));
 
     } else {
       if (this.handDetected) {
@@ -145,24 +146,54 @@ export class GestureDetector {
   }
 
   /**
-   * Orientation-invariant finger extension ratio.
-   * tipDist / mcpDist > 1.25 → finger is extended.
+   * Finger extension amount (0=curled, 1=fully extended).
+   * Projects tip vector onto MCP→PIP direction.
+   * Orientation-invariant — works for any hand rotation.
    */
-  _fingerExtendRatio(lm, mcpIdx, tipIdx, wx, wy, wz) {
+  _fingerExtension(lm, mcpIdx, pipIdx, tipIdx) {
     const mcp = lm[mcpIdx];
+    const pip = lm[pipIdx];
     const tip = lm[tipIdx];
-    const mz = mcp.z || 0;
-    const tz = tip.z || 0;
 
-    const mcpDist = Math.sqrt(
-      (mcp.x - wx) ** 2 + (mcp.y - wy) ** 2 + (mz - wz) ** 2
-    );
-    const tipDist = Math.sqrt(
-      (tip.x - wx) ** 2 + (tip.y - wy) ** 2 + (tz - wz) ** 2
-    );
+    // Direction from MCP to PIP (= the finger's natural forward direction)
+    const dx = pip.x - mcp.x;
+    const dy = pip.y - mcp.y;
+    const dz = (pip.z || 0) - (mcp.z || 0);
+    const dirLen2 = dx * dx + dy * dy + dz * dz;
+    if (dirLen2 < 0.0001) return 0;
 
-    if (mcpDist < 0.01) return 1.0; // degenerate
-    return tipDist / mcpDist;
+    // Tip position relative to MCP
+    const tx = tip.x - mcp.x;
+    const ty = tip.y - mcp.y;
+    const tz = (tip.z || 0) - (mcp.z || 0);
+
+    // How far the tip projects along the finger direction
+    const dot = tx * dx + ty * dy + tz * dz;
+
+    // Ratio: dot / dirLen2
+    // = 0 → tip at MCP (fully curled)
+    // = 1 → tip at PIP
+    // > 1.5 → tip well beyond PIP (fully extended)
+    const ratio = dot / dirLen2;
+
+    // Map to [0, 1]: ratio 0.6 or less = curled, ratio 1.3+ = extended
+    return Math.max(0, Math.min(1, (ratio - 0.6) / 0.7));
+  }
+
+  /**
+   * Count extended fingers (non-thumb only).
+   * A finger is "extended" if tip projects >1.0× past PIP along MCP→PIP.
+   */
+  _getExtendedFingerCount() {
+    if (!this.landmarks) return 0;
+    const lm = this.landmarks;
+    let count = 0;
+    for (const [mcp, pip, tip] of FINGERS) {
+      if (this._fingerExtension(lm, mcp, pip, tip) > 0.55) {
+        count++;
+      }
+    }
+    return count;
   }
 
   /** Smoothed open/close ratio (0=fist, 1=open) */
@@ -173,17 +204,17 @@ export class GestureDetector {
 
   /**
    * Smoothed hand direction vector.
-   * Returns {dx, dy} each in [-1, 1].
+   * Returns {dx, dy} each in [-1, 1]. dx>0=right, dy>0=up.
    */
   getDirection() {
-    this._smoothDirX += (this._rawDirX - this._smoothDirX) * 0.25;
-    this._smoothDirY += (this._rawDirY - this._smoothDirY) * 0.25;
+    this._smoothDirX += (this._rawDirX - this._smoothDirX) * 0.3;
+    this._smoothDirY += (this._rawDirY - this._smoothDirY) * 0.3;
     return { dx: this._smoothDirX, dy: this._smoothDirY };
   }
 
   /**
-   * Returns current active mode based on finger count + velocity.
-   * Uses 200ms time-based debounce.
+   * Active mode from finger count + downward velocity.
+   * 120ms debounce prevents single-frame flicker.
    */
   getActiveMode() {
     const extCount = this._getExtendedFingerCount();
@@ -194,7 +225,7 @@ export class GestureDetector {
       return this._lastMode || 'BALL';
     }
 
-    // Determine target mode
+    // Map finger count to mode
     let target;
     if (extCount <= 1) {
       target = 'BALL';
@@ -205,53 +236,31 @@ export class GestureDetector {
     } else if (extCount >= 4) {
       target = 'SCATTER';
     } else {
-      // 3 fingers ambiguous — keep last mode
+      // 3 fingers: keep current (could be sloppy 2 or 4)
       target = this._lastMode;
     }
 
-    // 200ms debounce
+    // 120ms debounce
     const now = performance.now();
     if (target !== this._pendingMode) {
       this._pendingMode = target;
       this._debounceStart = now;
     }
-    if (this._pendingMode && (now - this._debounceStart) >= 200) {
+    if (this._pendingMode && (now - this._debounceStart) >= 120) {
       this._lastMode = this._pendingMode;
     }
 
     return this._lastMode || 'BALL';
   }
 
-  /**
-   * Count extended non-thumb fingers using orientation-invariant ratio method.
-   * Thumb is EXCLUDED — its MCP is too close to wrist, making the ratio
-   * method unreliable for thumb. Mode detection only uses the 4 other fingers.
-   */
-  _getExtendedFingerCount() {
-    if (!this.landmarks) return 0;
-    const lm = this.landmarks;
-    const wx = lm[WRIST].x, wy = lm[WRIST].y, wz = lm[WRIST].z || 0;
-
-    let count = 0;
-    // Skip thumb (index 0), only check index/middle/ring/pinky
-    for (let i = 1; i < FINGERS.length; i++) {
-      const [mcpIdx, _pipIdx, tipIdx] = FINGERS[i];
-      if (this._fingerExtendRatio(lm, mcpIdx, tipIdx, wx, wy, wz) > EXTEND_RATIO) {
-        count++;
-      }
-    }
-    return count;
-  }
-
-  /** Normalized downward velocity for meteor speed control. */
+  /** Normalized downward velocity (0-1) */
   getMeteorVelocity() {
     return Math.max(0, Math.min(1, this._handVelocityY / 0.8));
   }
 
-  /** Draw hand skeleton on canvas (no clear — caller draws video first) */
+  /** Draw hand skeleton overlay on PIP canvas */
   drawSkeleton(ctx, canvasWidth, canvasHeight) {
     if (!this.landmarks) return;
-
     ctx.save();
 
     const connections = [
@@ -268,20 +277,17 @@ export class GestureDetector {
     ctx.fillStyle = '#e94560';
 
     for (const [i, j] of connections) {
-      const a = this.landmarks[i];
-      const b = this.landmarks[j];
+      const a = this.landmarks[i], b = this.landmarks[j];
       ctx.beginPath();
       ctx.moveTo(a.x * canvasWidth, a.y * canvasHeight);
       ctx.lineTo(b.x * canvasWidth, b.y * canvasHeight);
       ctx.stroke();
     }
-
     for (const lm of this.landmarks) {
       ctx.beginPath();
       ctx.arc(lm.x * canvasWidth, lm.y * canvasHeight, 2, 0, Math.PI * 2);
       ctx.fill();
     }
-
     ctx.restore();
   }
 

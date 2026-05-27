@@ -219,21 +219,25 @@ export class ParticleEngine {
         break;
       case 'METEOR':
         this._maxTrailFrames = TRAIL_FRAMES_METEOR;
-        // Apply accumulated meteor offset as group Y translation
-        this.points.position.y += (this.meteorOffsetY - this.points.position.y) * 0.15;
+        // Apply accumulated meteor offset directly as group translation
+        this.points.position.y += this.meteorOffsetY;
         break;
       default:
         this._maxTrailFrames = TRAIL_FRAMES;
+        // Gradually return group position to center when not in METEOR
+        if (Math.abs(this.points.position.y) > 0.01) {
+          this.points.position.y *= 0.85;
+        }
         break;
       case 'SNAKE':
         // Real-time snake: regenerate snake positions toward target
         if (swordArmy) {
           swordArmy.updateSnakeDirection(this._snakeDx, this._snakeDy);
           // Only regenerate periodically to save perf
-          if (!this._lastSnakeUpdate || now - this._lastSnakeUpdate > 50) {
+          if (!this._lastSnakeUpdate || now - this._lastSnakeUpdate > 30) {
             const newPos = swordArmy.getPositions('SNAKE');
             for (let i = 0; i < TOTAL_PARTICLES * 3; i++) {
-              this.basePositions[i] += (newPos[i] - this.basePositions[i]) * 0.3;
+              this.basePositions[i] += (newPos[i] - this.basePositions[i]) * 0.5;
             }
             this._lastSnakeUpdate = now;
           }

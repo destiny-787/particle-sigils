@@ -62,36 +62,45 @@ export class SwordArmy {
       const py = pyn / plen;
       const pz = pzn / plen;
 
-      // --- Particle 0: tip at +0.18 along sword direction ---
-      positions[base]     = cx + dx * 0.18;
-      positions[base + 1] = cy + dy * 0.18;
-      positions[base + 2] = cz + dz * 0.18;
+      // Sword layout (20 particles, total length ~0.43):
+      //   tip(1) → blade(10) → guard(3) → hilt(6)
+      const bladeLen = 0.25;   // tip extends 0.25 forward
+      const hiltLen = 0.18;    // hilt extends 0.18 backward
+      const guardW = 0.04;     // guard half-width
 
-      // --- Particles 1-10: body interpolated from near-tip toward guard ---
-      // offsets: 0.162, 0.144, ..., 0.018
+      // --- Particle 0: sharp tip at +bladeLen ---
+      positions[base]     = cx + dx * bladeLen;
+      positions[base + 1] = cy + dy * bladeLen;
+      positions[base + 2] = cz + dz * bladeLen;
+
+      // --- Particles 1-10: blade body, evenly spaced from near-tip to near-guard ---
       for (let b = 0; b < 10; b++) {
-        const offset = 0.18 * (1 - (b + 1) / 10);
+        const offset = bladeLen * (1 - (b + 1) / 10);
         const bi = base + (b + 1) * 3;
         positions[bi]     = cx + dx * offset;
         positions[bi + 1] = cy + dy * offset;
         positions[bi + 2] = cz + dz * offset;
       }
 
-      // --- Particles 11-12: guard perpendicular to sword direction, ±0.015 width ---
-      // guard sits at the center position (offset 0)
+      // --- Particles 11-13: cross guard at center (3 particles: left, center, right) ---
       const gBase = base + 11 * 3;
-      positions[gBase]     = cx + px * 0.015;
-      positions[gBase + 1] = cy + py * 0.015;
-      positions[gBase + 2] = cz + pz * 0.015;
+      // Center
+      positions[gBase]     = cx;
+      positions[gBase + 1] = cy;
+      positions[gBase + 2] = cz;
+      // Left
+      positions[gBase + 3] = cx + px * guardW;
+      positions[gBase + 4] = cy + py * guardW;
+      positions[gBase + 5] = cz + pz * guardW;
+      // Right
+      positions[gBase + 6] = cx - px * guardW;
+      positions[gBase + 7] = cy - py * guardW;
+      positions[gBase + 8] = cz - pz * guardW;
 
-      positions[gBase + 3]     = cx - px * 0.015;
-      positions[gBase + 4] = cy - py * 0.015;
-      positions[gBase + 5] = cz - pz * 0.015;
-
-      // --- Particles 13-19: hilt, 7 particles behind guard, 0.12 length ---
-      for (let h = 0; h < 7; h++) {
-        const offset = -(h + 1) / 7 * 0.12;
-        const hi = base + (13 + h) * 3;
+      // --- Particles 14-19: hilt, 6 particles behind guard ---
+      for (let h = 0; h < 6; h++) {
+        const offset = -(h + 1) / 6 * hiltLen;
+        const hi = base + (14 + h) * 3;
         positions[hi]     = cx + dx * offset;
         positions[hi + 1] = cy + dy * offset;
         positions[hi + 2] = cz + dz * offset;
@@ -159,14 +168,10 @@ export class SwordArmy {
       centers[i * 3 + 1] = ny * r;
       centers[i * 3 + 2] = nz * r;
 
-      // Direction: outward radial + jitter, normalized
-      let ddx = nx / nrm + (Math.random() - 0.5) * jitter;
-      let ddy = ny / nrm + (Math.random() - 0.5) * jitter;
-      let ddz = nz / nrm + (Math.random() - 0.5) * jitter;
-      const dlen = Math.hypot(ddx, ddy, ddz);
-      dirs[i * 3]     = ddx / dlen;
-      dirs[i * 3 + 1] = ddy / dlen;
-      dirs[i * 3 + 2] = ddz / dlen;
+      // Direction: all swords point DOWN (tips toward ground)
+      dirs[i * 3]     = 0;
+      dirs[i * 3 + 1] = -1;
+      dirs[i * 3 + 2] = 0;
     }
   }
 
@@ -238,14 +243,17 @@ export class SwordArmy {
    * Swords distributed along curve, tips tangent to curve.
    */
   _genSnake(centers, dirs) {
-    const length = 3.0;
-    const startY = 1.5;
+    const length = 5.0;
+    const startY = 2.5;
+    const waveAmpX = 0.8;
+    const waveAmpZ = 0.5;
+    const waveFreq = Math.PI * 2.0; // 2 full waves
 
     for (let i = 0; i < SWORD_COUNT; i++) {
       const t = i / (SWORD_COUNT - 1);
       const y = startY - t * length;
-      const x = Math.sin(t * Math.PI * 2.5) * 0.4;
-      const z = Math.cos(t * Math.PI * 2.5) * 0.2;
+      const x = Math.sin(t * waveFreq) * waveAmpX;
+      const z = Math.cos(t * waveFreq) * waveAmpZ;
 
       centers[i * 3]     = x;
       centers[i * 3 + 1] = y;
@@ -255,9 +263,9 @@ export class SwordArmy {
       const dt = 0.001;
       const tFwd = Math.min(1, t + dt);
       const tBwd = Math.max(0, t - dt);
-      const tx = (Math.sin(tFwd * Math.PI * 2.5) * 0.4) - (Math.sin(tBwd * Math.PI * 2.5) * 0.4);
-      const ty = -((startY - tFwd * 3.0) - (startY - tBwd * 3.0));
-      const tz = (Math.cos(tFwd * Math.PI * 2.5) * 0.2) - (Math.cos(tBwd * Math.PI * 2.5) * 0.2);
+      const tx = (Math.sin(tFwd * waveFreq) * waveAmpX) - (Math.sin(tBwd * waveFreq) * waveAmpX);
+      const ty = -((startY - tFwd * length) - (startY - tBwd * length));
+      const tz = (Math.cos(tFwd * waveFreq) * waveAmpZ) - (Math.cos(tBwd * waveFreq) * waveAmpZ);
       const tlen = Math.hypot(tx, ty, tz) || 1;
 
       dirs[i * 3]     = tx / tlen;
@@ -284,7 +292,7 @@ export class SwordArmy {
    * @param {number} dy - Vertical direction
    */
   updateSnakeDirection(dx, dy) {
-    const weight = 0.1;
+    const weight = 0.3;
     this.snakeTarget.x += (dx - this.snakeTarget.x) * weight;
     this.snakeTarget.y += (dy - this.snakeTarget.y) * weight;
   }

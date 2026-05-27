@@ -99,13 +99,7 @@ export class GestureDetector {
       const rawDy = (midTipY - wy) * 7;
 
       // Count extended fingers for robust pointing detection
-      const idxExt = Math.hypot(lm[INDEX_TIP].x - lm[INDEX_MCP].x, lm[INDEX_TIP].y - lm[INDEX_MCP].y);
-      const midExt = Math.hypot(lm[MIDDLE_TIP].x - lm[MIDDLE_MCP].x, lm[MIDDLE_TIP].y - lm[MIDDLE_MCP].y);
-      const ringExt = Math.hypot(lm[RING_TIP].x - lm[RING_MCP].x, lm[RING_TIP].y - lm[RING_MCP].y);
-      const pinkyExt = Math.hypot(lm[PINKY_TIP].x - lm[PINKY_MCP].x, lm[PINKY_TIP].y - lm[PINKY_MCP].y);
-      const thumbExt = Math.hypot(lm[THUMB_TIP].x - lm[THUMB_MCP].x, lm[THUMB_TIP].y - lm[THUMB_MCP].y);
-
-      const extCount = [thumbExt, idxExt, midExt, ringExt, pinkyExt].filter(d => d > EXTENDED_THRESHOLD).length;
+      const extCount = this._getExtendedFingerCount();
 
       // --- Hand Y velocity (for downward swipe / meteor detection) ---
       if (!this._prevWrist) {
@@ -125,7 +119,8 @@ export class GestureDetector {
       }
 
       // Direction ONLY in pointing gesture: index+middle extended, 2-3 fingers total
-      // NOT open palm (4-5 extended), NOT fist (0-1 extended)
+      const idxExt = Math.hypot(lm[INDEX_TIP].x - lm[INDEX_MCP].x, lm[INDEX_TIP].y - lm[INDEX_MCP].y);
+      const midExt = Math.hypot(lm[MIDDLE_TIP].x - lm[MIDDLE_MCP].x, lm[MIDDLE_TIP].y - lm[MIDDLE_MCP].y);
       const isPointing = idxExt > EXTENDED_THRESHOLD
                       && midExt > EXTENDED_THRESHOLD
                       && extCount >= 2

@@ -3,15 +3,50 @@
 // 4 formations: BALL, SCATTER, METEOR, SNAKE.
 
 const SWORD_COUNT = 720;
-const TOTAL_PARTICLES = SWORD_COUNT; // 1 point per sword
+const TOTAL_PARTICLES = SWORD_COUNT;
+
+// Snake config
+const STRAND_COUNT = 8;
+const SWORDS_PER_STRAND = Math.floor(SWORD_COUNT / STRAND_COUNT); // 90
+const PATH_MAX = 400;  // ring buffer capacity for head position history
 
 export const MODES = ['BALL', 'SCATTER', 'METEOR', 'SNAKE'];
 
 export class SwordArmy {
   constructor() {
-    this._modeCache = {};       // cached Float32Array centers per mode
-    this.snakeTarget = { x: 0, y: 0 };
-    this.snakeTime = 0;         // propagating wave time for 3D flow
+    this._modeCache = {};
+
+    // --- Snake state ---
+    // Ring buffer: Float32Array(PATH_MAX * 3), stores absolute head positions
+    this._snakePath = new Float32Array(PATH_MAX * 3);
+    this._snakePathLen = 0;      // how many entries filled
+    this._snakePathHead = 0;     // next write index (most recent = head-1)
+
+    // Head physics
+    this._snakeHeadX = 0;
+    this._snakeHeadY = 4;
+    this._snakeHeadZ = 0;
+    this._snakeVelX = 0;
+    this._snakeVelY = 0;
+    this._snakeVelZ = 0;
+    this._snakeYaw = 0;          // horizontal facing angle
+    this._snakePitch = 0;        // vertical facing angle
+    this._snakeSpeed = 6.0;      // head speed
+
+    // Initialize path with a straight vertical line so snake is visible immediately
+    this._initSnakePath();
+  }
+
+  /** Pre-fill ring buffer with a straight line for initial state */
+  _initSnakePath() {
+    for (let i = 0; i < PATH_MAX; i++) {
+      const t = i / (PATH_MAX - 1);
+      this._snakePath[i * 3] = 0;
+      this._snakePath[i * 3 + 1] = 4.5 - t * 9;
+      this._snakePath[i * 3 + 2] = 0;
+    }
+    this._snakePathLen = PATH_MAX;
+    this._snakePathHead = 0;
   }
 
   /**
@@ -38,17 +73,18 @@ export class SwordArmy {
     return centers;
   }
 
-  /** Fibonacci sphere, R=1.5 */
+  /** Fibonacci sphere, R=1.8 */
   _genBall(c) {
-    const R = 1.5;
+    const R = 1.8;
     const phi = Math.PI * (3 - Math.sqrt(5));
     for (let i = 0; i < SWORD_COUNT; i++) {
       const y = 1 - (i / (SWORD_COUNT - 1)) * 2;
       const rAtY = Math.sqrt(Math.max(0, 1 - y * y));
       const theta = phi * i;
-      c[i*3]   = Math.cos(theta) * rAtY * (R + (Math.random()-0.5)*0.03);
-      c[i*3+1] = y * (R + (Math.random()-0.5)*0.03);
-      c[i*3+2] = Math.sin(theta) * rAtY * (R + (Math.random()-0.5)*0.03);
+      const jitter = 0.04 * R;
+      c[i*3]   = Math.cos(theta) * rAtY * (R + (Math.random()-0.5)*jitter);
+      c[i*3+1] = y * (R + (Math.random()-0.5)*jitter);
+      c[i*3+2] = Math.sin(theta) * rAtY * (R + (Math.random()-0.5)*jitter);
     }
   }
 
@@ -68,8 +104,8 @@ export class SwordArmy {
   }
 
   /**
-   * METEOR — scattered positions (same as SCATTER spread) that then fall.
-   * The downward movement is handled by ParticleEngine group translation.
+   * METEOR — scattered positions that then fall.
+   * Fall movement is handled by ParticleEngine group translation.
    */
   _genMeteor(c) {
     const R = 3.5;
@@ -85,58 +121,130 @@ export class SwordArmy {
   }
 
   /**
-   * SNAKE — 3D sword-stream flowing through space.
-   * A helical coil that descends in Y while spiraling in X-Z,
-   * with time-based wave propagation for flowing animation.
-   * snakeTarget curves the head's direction in 3D.
+   * SNAKE — Multi-strand "river of swords".
+   * 8 parallel strands flowing along a 3D path carved by the head.
+   * Head moves with momentum-based physics, full 720° freedom.
    */
   _genSnake(c) {
-    const length = 10.0;       // total Y descent
-    const startY = 5.5;        // start above camera center
-    const turns = 2.2;         // full rotations
-    const time = this.snakeTime;
+    const pathLen = this._snakePathLen;
+    if (pathLen < 2) return;
 
-    for (let i = 0; i < SWORD_COUNT; i++) {
-      const t = i / (SWORD_COUNT - 1);
+    const halfStrands = (STRAND_COUNT - 1) / 2;
+    const spacing = 0.38;
 
-      // 3D helix: spirals in X-Z while descending in Y
-      const angle = t * Math.PI * 2 * turns + time * 1.2;
-      // Radius varies along the body — wider in middle, tapering at ends
-      const radius = 2.5 + Math.sin(t * Math.PI) * 1.0;
-      const baseX = Math.cos(angle) * radius;
-      const baseZ = Math.sin(angle) * radius;
-      const baseY = startY - t * length;
+    let idx = 0;
+    for (let s = 0; s < STRAND_COUNT; s++) {
+      const offset = (s - halfStrands) * spacing;
 
-      // Head follows finger with exponential influence decay toward tail
-      const influence = Math.exp(-t * 2.5);
-      const tx = this.snakeTarget.x;
-      const ty = this.snakeTarget.y;
-      // Finger X also pushes Z for 3D depth
-      const headX = tx * 6.0 * influence;
-      const headY = ty * 6.0 * influence;
-      const headZ = tx * 3.5 * influence * Math.cos(time * 0.7);
+      for (let j = 0; j < SWORDS_PER_STRAND && idx < SWORD_COUNT; j++) {
+        const t = j / (SWORDS_PER_STRAND - 1); // 0=head, 1=tail
+        // Read from ring buffer: newer entries first (head at t=0)
+        const readOff = Math.floor(t * (pathLen - 1));
+        const readIdx = (this._snakePathHead - 1 - readOff + PATH_MAX) % PATH_MAX;
 
-      c[i*3]   = baseX + headX;
-      c[i*3+1] = baseY + headY;
-      c[i*3+2] = baseZ + headZ;
+        const px = this._snakePath[readIdx * 3];
+        const py = this._snakePath[readIdx * 3 + 1];
+        const pz = this._snakePath[readIdx * 3 + 2];
+
+        // Compute path tangent for perpendicular offset
+        const nextI = (readIdx + 1) % PATH_MAX;
+        const prevI = (readIdx - 1 + PATH_MAX) % PATH_MAX;
+        const tx = this._snakePath[nextI * 3] - this._snakePath[prevI * 3];
+        const ty = this._snakePath[nextI * 3 + 1] - this._snakePath[prevI * 3 + 1];
+        const tz = this._snakePath[nextI * 3 + 2] - this._snakePath[prevI * 3 + 2];
+
+        // Perpendicular in XZ plane (cross with up vector)
+        const tLen = Math.sqrt(tx * tx + tz * tz) || 0.001;
+        const perpX = -tz / tLen;
+        const perpZ = tx / tLen;
+
+        // Add subtle organic variation
+        const jitterX = (Math.random() - 0.5) * 0.06;
+        const jitterY = (Math.random() - 0.5) * 0.06;
+        const jitterZ = (Math.random() - 0.5) * 0.06;
+
+        c[idx * 3]     = px + perpX * offset + jitterX;
+        c[idx * 3 + 1] = py + jitterY;
+        c[idx * 3 + 2] = pz + perpZ * offset + jitterZ;
+        idx++;
+      }
     }
   }
 
   /**
-   * Advance the snake's internal wave time for flowing animation.
+   * Update snake head physics from finger direction.
+   * dx, dy in [-1, 1], dt in seconds.
+   * Uses yaw/pitch steering for full 720° 3D freedom.
    */
-  updateSnakeTime(dt) {
-    this.snakeTime += dt;
-    delete this._modeCache['SNAKE']; // invalidate cache each frame
-  }
+  updateSnakeDirection(dx, dy, dt = 0.016) {
+    // Clamp dt to avoid physics explosion on frame spikes
+    const step = Math.min(dt, 0.05);
 
-  /**
-   * Update snake target from gesture direction.
-   */
-  updateSnakeDirection(dx, dy) {
-    const w = 0.25;
-    this.snakeTarget.x += (dx - this.snakeTarget.x) * w;
-    this.snakeTarget.y += (dy - this.snakeTarget.y) * w;
-    delete this._modeCache['SNAKE']; // invalidate cache
+    // Map 2D finger to 3D target yaw/pitch
+    // dx → yaw (horizontal rotation), dy → pitch (vertical rotation)
+    const targetYaw = dx * Math.PI * 1.4;        // ±252° horizontal
+    const targetPitch = -dy * Math.PI * 0.6;      // ±108° vertical
+
+    // Smooth steering toward target
+    const steerRate = 5.0;
+    this._snakeYaw += angleDelta(targetYaw, this._snakeYaw) * Math.min(1, steerRate * step);
+    this._snakePitch += angleDelta(targetPitch, this._snakePitch) * Math.min(1, steerRate * step);
+
+    // Forward direction from yaw/pitch (head looks forward, moves forward)
+    const cosP = Math.cos(this._snakePitch);
+    const fwdX = cosP * Math.sin(this._snakeYaw);
+    const fwdY = -Math.sin(this._snakePitch);
+    const fwdZ = cosP * Math.cos(this._snakeYaw);
+
+    // Accelerate toward target velocity
+    const accel = 12.0;
+    const damping = 4.0;
+    const targetVX = fwdX * this._snakeSpeed;
+    const targetVY = fwdY * this._snakeSpeed;
+    const targetVZ = fwdZ * this._snakeSpeed;
+
+    this._snakeVelX += (targetVX - this._snakeVelX) * accel * step;
+    this._snakeVelY += (targetVY - this._snakeVelY) * accel * step;
+    this._snakeVelZ += (targetVZ - this._snakeVelZ) * accel * step;
+
+    // Damping
+    const dampFactor = Math.exp(-damping * step);
+    this._snakeVelX *= dampFactor;
+    this._snakeVelY *= dampFactor;
+    this._snakeVelZ *= dampFactor;
+
+    // Move head
+    this._snakeHeadX += this._snakeVelX * step;
+    this._snakeHeadY += this._snakeVelY * step;
+    this._snakeHeadZ += this._snakeVelZ * step;
+
+    // Soft-boundary: keep head within reasonable range
+    const bound = 8.0;
+    const pull = 2.0;
+    if (this._snakeHeadX > bound) this._snakeVelX -= pull * step;
+    if (this._snakeHeadX < -bound) this._snakeVelX += pull * step;
+    if (this._snakeHeadY > bound) this._snakeVelY -= pull * step;
+    if (this._snakeHeadY < -bound) this._snakeVelY += pull * step;
+    if (this._snakeHeadZ > bound) this._snakeVelZ -= pull * step;
+    if (this._snakeHeadZ < -bound) this._snakeVelZ += pull * step;
+
+    // Store position in ring buffer
+    const h = this._snakePathHead;
+    this._snakePath[h * 3]     = this._snakeHeadX;
+    this._snakePath[h * 3 + 1] = this._snakeHeadY;
+    this._snakePath[h * 3 + 2] = this._snakeHeadZ;
+    this._snakePathHead = (h + 1) % PATH_MAX;
+    if (this._snakePathLen < PATH_MAX) this._snakePathLen++;
+
+    // Invalidate cache so getPositions regenerates
+    delete this._modeCache['SNAKE'];
   }
+}
+
+/** Shortest angular distance from current to target */
+function angleDelta(target, current) {
+  let d = target - current;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
 }

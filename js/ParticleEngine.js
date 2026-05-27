@@ -3,7 +3,7 @@
 // Pre-allocated trail ring buffer, zero per-frame allocations.
 import * as THREE from 'three';
 
-const TOTAL_PARTICLES = 720;   // 720 swords × 1 point each
+const TOTAL_PARTICLES = 720;
 const TRAIL_FRAMES = 5;
 const TRAIL_FRAMES_METEOR = 10;
 const TRANSITION_MS = 1000;
@@ -12,7 +12,6 @@ export class ParticleEngine {
   constructor(container) {
     this.container = container;
 
-    // Current and target mode
     this.currentMode = 'BALL';
     this.targetMode = 'BALL';
     this.isTransitioning = false;
@@ -20,24 +19,22 @@ export class ParticleEngine {
     this._targetCenters = null;
     this.transitionStart = 0;
 
-    // 720 sword positions
     this.basePositions = new Float32Array(TOTAL_PARTICLES * 3);
     this.currentPositions = new Float32Array(TOTAL_PARTICLES * 3);
 
-    // Trail
     this._maxTrailFrames = TRAIL_FRAMES;
-
-    // Meteor offset
     this.meteorOffsetY = 0;
-
-    // Ball rotation
     this.ballRotation = 0;
 
     // Snake
     this._snakeDx = 0;
     this._snakeDy = 0;
     this._lastSnakeUpdate = 0;
-    this._snakeTimeAcc = 0;
+
+    // Camera sway
+    this._cameraBaseZ = 5.5;
+    this._cameraSwayX = 0;
+    this._cameraSwayY = 0;
 
     this._initScene();
     this._initParticles();
@@ -49,14 +46,14 @@ export class ParticleEngine {
 
   _initScene() {
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#0a0a14');
-    this.scene.fog = new THREE.Fog('#0a0a14', 3, 16);
+    this.scene.background = new THREE.Color('#06060f');
+    this.scene.fog = new THREE.Fog('#06060f', 4, 18);
 
     const aspect = (this.container.clientWidth && this.container.clientHeight)
       ? this.container.clientWidth / this.container.clientHeight
       : 16 / 9;
     this.camera = new THREE.PerspectiveCamera(60, aspect, 0.1, 100);
-    this.camera.position.z = 5.5;
+    this.camera.position.set(0, 0, this._cameraBaseZ);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     this.renderer.setSize(this.container.clientWidth, this.container.clientHeight);
@@ -82,108 +79,117 @@ export class ParticleEngine {
 
     geometry.setAttribute('position', new THREE.BufferAttribute(this.currentPositions, 3));
 
-    // Vertex colors — green-to-cyan gradient (matching reference video style)
+    // Vertex colors — jade-green spectrum with subtle variation
     const colors = new Float32Array(TOTAL_PARTICLES * 3);
-    const color1 = new THREE.Color('#00ff88'); // bright green
-    const color2 = new THREE.Color('#00ccdd'); // cyan
-    const color3 = new THREE.Color('#33ffaa'); // light green
+    const cEmerald = new THREE.Color('#00dd77');
+    const cJade    = new THREE.Color('#00ccaa');
+    const cTeal    = new THREE.Color('#00bbcc');
     for (let i = 0; i < TOTAL_PARTICLES; i++) {
       const t = Math.random();
       let c;
-      if (t < 0.5) {
-        c = color1.clone().lerp(color2, t * 2);
+      if (t < 0.4) {
+        c = cEmerald.clone().lerp(cJade, t / 0.4);
+      } else if (t < 0.8) {
+        c = cJade.clone().lerp(cTeal, (t - 0.4) / 0.4);
       } else {
-        c = color2.clone().lerp(color3, (t - 0.5) * 2);
+        c = cTeal.clone().lerp(cEmerald, (t - 0.8) / 0.2);
       }
-      colors[i * 3] = c.r;
-      colors[i * 3 + 1] = c.g;
-      colors[i * 3 + 2] = c.b;
+      // Subtle brightness variation
+      const bright = 0.85 + Math.random() * 0.3;
+      colors[i * 3] = Math.min(1, c.r * bright);
+      colors[i * 3 + 1] = Math.min(1, c.g * bright);
+      colors[i * 3 + 2] = Math.min(1, c.b * bright);
     }
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
-    // --- Sword-shaped sprite texture (tall, elongated blade) ---
+    // --- Sword sprite: metallic blade with energy glow ---
     const texSize = 128;
     const canvas = document.createElement('canvas');
     canvas.width = texSize;
     canvas.height = texSize;
     const ctx = canvas.getContext('2d');
-
     const cx = texSize / 2;
 
-    // --- Outer glow (large soft radial gradient behind sword) ---
-    const glowGrad = ctx.createRadialGradient(cx, texSize * 0.45, texSize * 0.04, cx, texSize * 0.45, texSize * 0.55);
-    glowGrad.addColorStop(0, 'rgba(0, 255, 180, 0.4)');
-    glowGrad.addColorStop(0.25, 'rgba(0, 220, 150, 0.15)');
-    glowGrad.addColorStop(0.55, 'rgba(0, 180, 130, 0.04)');
+    // -- Outer energy glow (soft green aura) --
+    const glowGrad = ctx.createRadialGradient(cx, texSize * 0.42, texSize * 0.03, cx, texSize * 0.42, texSize * 0.56);
+    glowGrad.addColorStop(0, 'rgba(0, 255, 150, 0.45)');
+    glowGrad.addColorStop(0.2, 'rgba(0, 220, 130, 0.18)');
+    glowGrad.addColorStop(0.5, 'rgba(0, 160, 100, 0.05)');
     glowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = glowGrad;
     ctx.fillRect(0, 0, texSize, texSize);
 
-    // --- Blade — long, narrow, elegant Chinese jian style ---
-    // Fills ~80% of canvas height
-    const bladeTop = 10;
-    const bladeBottom = 88;
-    const bladeHalfW = 5.5;
-    const tipHalfW = 1.0;
+    // Blade dimensions (elongated, filling ~80% of canvas)
+    const bladeTop = 8;
+    const bladeBottom = 90;
+    const bladeHalfW = 5;
+    const tipHalfW = 0.8;
 
+    // -- Blade body --
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(cx - tipHalfW, bladeTop);
-    // Right edge: curves from narrow tip to wider body
     ctx.bezierCurveTo(
-      cx + bladeHalfW * 0.5, bladeTop + 14,
-      cx + bladeHalfW, bladeBottom - 12,
+      cx + bladeHalfW * 0.4, bladeTop + 16,
+      cx + bladeHalfW, bladeBottom - 10,
       cx + bladeHalfW, bladeBottom
     );
     ctx.lineTo(cx - bladeHalfW, bladeBottom);
     ctx.bezierCurveTo(
-      cx - bladeHalfW, bladeBottom - 12,
-      cx - bladeHalfW * 0.5, bladeTop + 14,
+      cx - bladeHalfW, bladeBottom - 10,
+      cx - bladeHalfW * 0.4, bladeTop + 16,
       cx + tipHalfW, bladeTop
     );
     ctx.closePath();
 
-    // Blade fill gradient — bright center, darker edges
+    // Metallic blade gradient: bright center ridge, darker toward edges
     const bladeGrad = ctx.createLinearGradient(cx - bladeHalfW, 0, cx + bladeHalfW, 0);
-    bladeGrad.addColorStop(0, '#005544');
-    bladeGrad.addColorStop(0.2, '#00aa77');
-    bladeGrad.addColorStop(0.5, '#66ffcc');
-    bladeGrad.addColorStop(0.8, '#00aa77');
-    bladeGrad.addColorStop(1, '#005544');
+    bladeGrad.addColorStop(0, 'rgba(0, 60, 40, 0.9)');
+    bladeGrad.addColorStop(0.25, 'rgba(0, 140, 100, 0.95)');
+    bladeGrad.addColorStop(0.45, 'rgba(120, 255, 220, 0.98)');
+    bladeGrad.addColorStop(0.5, 'rgba(200, 255, 240, 1)');
+    bladeGrad.addColorStop(0.55, 'rgba(120, 255, 220, 0.98)');
+    bladeGrad.addColorStop(0.75, 'rgba(0, 140, 100, 0.95)');
+    bladeGrad.addColorStop(1, 'rgba(0, 60, 40, 0.9)');
     ctx.fillStyle = bladeGrad;
     ctx.fill();
 
-    // Blade edge highlight
-    ctx.strokeStyle = 'rgba(120, 255, 210, 0.55)';
-    ctx.lineWidth = 1.0;
+    // Energy edge — bright green outline
+    ctx.strokeStyle = 'rgba(150, 255, 200, 0.8)';
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+
+    // Outer glow edge
+    ctx.strokeStyle = 'rgba(0, 255, 150, 0.3)';
+    ctx.lineWidth = 2.5;
     ctx.stroke();
     ctx.restore();
 
-    // --- Fuller (ridge line down center of blade) ---
+    // -- Ridge line (shinogi) --
     ctx.save();
     ctx.beginPath();
-    ctx.moveTo(cx, bladeTop + 14);
-    ctx.lineTo(cx, bladeBottom - 3);
-    ctx.strokeStyle = 'rgba(180, 255, 235, 0.22)';
-    ctx.lineWidth = 2.0;
+    ctx.moveTo(cx, bladeTop + 16);
+    ctx.lineTo(cx, bladeBottom - 2);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+    ctx.lineWidth = 1.2;
     ctx.stroke();
     ctx.restore();
 
-    // --- Guard (Tsuba) — horizontal bar ---
+    // -- Guard (Tsuba) --
     const guardY = bladeBottom + 2;
-    const guardHalfW = 17;
-    const guardH = 4.5;
+    const guardHalfW = 16;
+    const guardH = 4;
 
     ctx.save();
     const guardGrad = ctx.createLinearGradient(0, guardY - guardH / 2, 0, guardY + guardH / 2);
-    guardGrad.addColorStop(0, '#eebb55');
-    guardGrad.addColorStop(0.3, '#ffdd88');
-    guardGrad.addColorStop(0.5, '#ffeecc');
-    guardGrad.addColorStop(0.7, '#ffdd88');
-    guardGrad.addColorStop(1, '#bb8833');
+    guardGrad.addColorStop(0, '#cc9944');
+    guardGrad.addColorStop(0.3, '#eebb66');
+    guardGrad.addColorStop(0.5, '#ffdd99');
+    guardGrad.addColorStop(0.7, '#eebb66');
+    guardGrad.addColorStop(1, '#aa7722');
     ctx.fillStyle = guardGrad;
 
-    const gr = 2;
+    const gr = 1.8;
     ctx.beginPath();
     ctx.moveTo(cx - guardHalfW + gr, guardY - guardH / 2);
     ctx.lineTo(cx + guardHalfW - gr, guardY - guardH / 2);
@@ -197,58 +203,58 @@ export class ParticleEngine {
     ctx.closePath();
     ctx.fill();
 
-    ctx.strokeStyle = 'rgba(160, 120, 60, 0.65)';
-    ctx.lineWidth = 0.7;
+    ctx.strokeStyle = 'rgba(180, 140, 80, 0.7)';
+    ctx.lineWidth = 0.6;
     ctx.stroke();
     ctx.restore();
 
-    // --- Hilt (Tsuka) — wrapped handle ---
+    // -- Hilt (Tsuka) --
     const hiltTop = guardY + guardH / 2;
-    const hiltBottom = hiltTop + 22;
-    const hiltHalfW = 3.5;
+    const hiltBottom = hiltTop + 20;
+    const hiltHalfW = 3.2;
 
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(cx - hiltHalfW, hiltTop);
     ctx.lineTo(cx + hiltHalfW, hiltTop);
-    ctx.lineTo(cx + hiltHalfW - 0.8, hiltBottom);
-    ctx.lineTo(cx - hiltHalfW + 0.8, hiltBottom);
+    ctx.lineTo(cx + hiltHalfW - 0.6, hiltBottom);
+    ctx.lineTo(cx - hiltHalfW + 0.6, hiltBottom);
     ctx.closePath();
 
     const hiltGrad = ctx.createLinearGradient(cx - hiltHalfW, 0, cx + hiltHalfW, 0);
-    hiltGrad.addColorStop(0, '#150c28');
-    hiltGrad.addColorStop(0.3, '#352550');
-    hiltGrad.addColorStop(0.5, '#423060');
-    hiltGrad.addColorStop(0.7, '#352550');
-    hiltGrad.addColorStop(1, '#150c28');
+    hiltGrad.addColorStop(0, '#0f0820');
+    hiltGrad.addColorStop(0.3, '#2a1840');
+    hiltGrad.addColorStop(0.5, '#382558');
+    hiltGrad.addColorStop(0.7, '#2a1840');
+    hiltGrad.addColorStop(1, '#0f0820');
     ctx.fillStyle = hiltGrad;
     ctx.fill();
 
-    // Diamond-pattern wrapping (ito)
-    ctx.strokeStyle = 'rgba(200, 180, 150, 0.28)';
+    // Diamond wrapping (ito)
+    ctx.strokeStyle = 'rgba(180, 160, 130, 0.25)';
     ctx.lineWidth = 0.5;
-    for (let wy = hiltTop + 2.5; wy < hiltBottom; wy += 4) {
+    for (let wy = hiltTop + 2.5; wy < hiltBottom - 1; wy += 3.5) {
       ctx.beginPath();
-      ctx.moveTo(cx - hiltHalfW + 0.8, wy);
-      ctx.lineTo(cx + hiltHalfW - 0.8, wy + 2);
+      ctx.moveTo(cx - hiltHalfW + 0.6, wy);
+      ctx.lineTo(cx + hiltHalfW - 0.6, wy + 1.8);
       ctx.stroke();
     }
     ctx.restore();
 
-    // --- Pommel (Kashira) ---
+    // -- Pommel (Kashira) --
     const pommelY = hiltBottom;
-    const pommelR = 4.5;
+    const pommelR = 4;
 
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, pommelY, pommelR, 0, Math.PI * 2);
-    const pommelGrad = ctx.createRadialGradient(cx, pommelY, pommelR * 0.15, cx, pommelY, pommelR);
+    const pommelGrad = ctx.createRadialGradient(cx, pommelY, pommelR * 0.1, cx, pommelY, pommelR);
     pommelGrad.addColorStop(0, '#ffeecc');
-    pommelGrad.addColorStop(0.35, '#eebb55');
-    pommelGrad.addColorStop(1, '#775522');
+    pommelGrad.addColorStop(0.3, '#ddaa55');
+    pommelGrad.addColorStop(1, '#664411');
     ctx.fillStyle = pommelGrad;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(130, 90, 40, 0.55)';
+    ctx.strokeStyle = 'rgba(150, 110, 60, 0.6)';
     ctx.lineWidth = 0.5;
     ctx.stroke();
     ctx.restore();
@@ -257,13 +263,13 @@ export class ParticleEngine {
     texture.needsUpdate = true;
 
     const material = new THREE.PointsMaterial({
-      size: 0.22,
+      size: 0.24,
       map: texture,
       vertexColors: true,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.9,
     });
 
     this.points = new THREE.Points(geometry, material);
@@ -271,7 +277,6 @@ export class ParticleEngine {
   }
 
   _initTrails() {
-    // Pre-allocated ring buffer: no per-frame allocations
     this._trailRing = [];
     this._trailWriteIdx = 0;
     this._trailFrameCount = 0;
@@ -286,14 +291,14 @@ export class ParticleEngine {
       geom.setAttribute('position', new THREE.BufferAttribute(trailPositions, 3));
 
       const mat = new THREE.PointsMaterial({
-        size: 0.14,
+        size: 0.16,
         map: this.points.material.map,
         vertexColors: false,
-        color: new THREE.Color('#00dd88'),
+        color: new THREE.Color('#00cc88'),
         blending: THREE.AdditiveBlending,
         depthWrite: false,
         transparent: true,
-        opacity: 0.07 * (1 - f / TRAIL_FRAMES_METEOR),
+        opacity: 0.06 * (1 - f / TRAIL_FRAMES_METEOR),
       });
 
       const layer = new THREE.Points(geom, mat);
@@ -312,9 +317,6 @@ export class ParticleEngine {
     this.renderer.setSize(w, h);
   }
 
-  /**
-   * Trigger mode switch with transition animation
-   */
   switchMode(targetMode, targetCenters) {
     if (targetMode === this.targetMode && !this.isTransitioning) return;
     this.prevModeCenters = this._snapshotCurrentCenters();
@@ -323,14 +325,7 @@ export class ParticleEngine {
     this._targetCenters = targetCenters;
     this.transitionStart = performance.now();
     this.isTransitioning = true;
-
-    // Clear trail on mode switch
     this._trailFrameCount = 0;
-
-    // Reset snake time when entering snake mode
-    if (targetMode === 'SNAKE') {
-      this._snakeTimeAcc = 0;
-    }
   }
 
   _snapshotCurrentCenters() {
@@ -379,29 +374,29 @@ export class ParticleEngine {
         break;
       case 'METEOR':
         this._maxTrailFrames = TRAIL_FRAMES_METEOR;
-        // Continuous fall — speed boosted by hand velocity
         this.points.position.y -= 0.025 + Math.abs(this.meteorOffsetY) * 0.05;
         break;
       default:
         this._maxTrailFrames = TRAIL_FRAMES;
         break;
-      case 'SNAKE':
-        // 3D sword-stream: advance wave time, regenerate positions each frame
+      case 'SNAKE': {
+        // Multi-strand 3D snake: advance head physics each frame
         if (swordArmy) {
-          const dt = this._lastSnakeUpdate ? (now - this._lastSnakeUpdate) / 1000 : 0.016;
-          this._snakeTimeAcc += dt;
-          swordArmy.snakeTime = this._snakeTimeAcc;
-          swordArmy.updateSnakeDirection(this._snakeDx, this._snakeDy);
+          const dt = this._lastSnakeUpdate
+            ? Math.min((now - this._lastSnakeUpdate) / 1000, 0.05)
+            : 0.016;
+          swordArmy.updateSnakeDirection(this._snakeDx, this._snakeDy, dt);
 
-          // Regenerate every frame for smooth 3D flow
           const newPos = swordArmy.getPositions('SNAKE');
+          // Soft lerp for fluid following — body trails behind head movement
           for (let i = 0; i < TOTAL_PARTICLES * 3; i++) {
-            this.basePositions[i] += (newPos[i] - this.basePositions[i]) * 0.35;
+            this.basePositions[i] += (newPos[i] - this.basePositions[i]) * 0.3;
           }
           this._lastSnakeUpdate = now;
         }
         this._maxTrailFrames = TRAIL_FRAMES * 2;
         break;
+      }
     }
 
     // 2b. Reset group translation when not in METEOR
@@ -427,21 +422,32 @@ export class ParticleEngine {
       this.points.rotation.set(0, 0, 0);
     }
 
-    // 6. Dynamic particle size (larger for sword sprites)
-    const sizeMap = { BALL: 0.22, SCATTER: 0.26, METEOR: 0.28, SNAKE: 0.24 };
-    this.points.material.size = sizeMap[this.currentMode] || 0.20;
+    // 6. Dynamic particle size
+    const sizeMap = { BALL: 0.24, SCATTER: 0.28, METEOR: 0.30, SNAKE: 0.26 };
+    this.points.material.size = sizeMap[this.currentMode] || 0.22;
 
-    // 7. Render
+    // 7. Subtle camera sway for immersion
+    const swayTargetX = this.currentMode === 'SNAKE'
+      ? this._snakeDx * 0.4
+      : 0;
+    const swayTargetY = this.currentMode === 'SNAKE'
+      ? -this._snakeDy * 0.2
+      : 0;
+    this._cameraSwayX += (swayTargetX - this._cameraSwayX) * 0.02;
+    this._cameraSwayY += (swayTargetY - this._cameraSwayY) * 0.02;
+    this.camera.position.x = this._cameraSwayX;
+    this.camera.position.y = this._cameraSwayY;
+    this.camera.lookAt(0, -0.5, 0);
+
+    // 8. Render
     this.renderer.render(this.scene, this.camera);
   }
 
   _updateTrails() {
-    // Write into pre-allocated ring buffer (zero allocation)
     this._trailRing[this._trailWriteIdx].set(this.currentPositions);
     this._trailWriteIdx = (this._trailWriteIdx + 1) % TRAIL_FRAMES_METEOR;
     if (this._trailFrameCount < TRAIL_FRAMES_METEOR) this._trailFrameCount++;
 
-    // Update trail layers from ring buffer
     for (let layerIdx = 0; layerIdx < this.trailLayers.length; layerIdx++) {
       const { points: trailPoints } = this.trailLayers[layerIdx];
 

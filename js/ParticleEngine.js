@@ -17,9 +17,7 @@ export class ParticleEngine {
     this.targetMode = 'BALL';
     this.isTransitioning = false;
     this.prevModeCenters = null;
-    this.prevModeDirs = null;
     this._targetCenters = null;
-    this._targetDirs = null;
     this.transitionStart = 0;
 
     // 60000 particle positions
@@ -39,6 +37,7 @@ export class ParticleEngine {
     // Snake direction
     this._snakeDx = 0;
     this._snakeDy = 0;
+    this._lastSnakeUpdate = 0;
 
     this._initScene();
     this._initParticles();
@@ -53,12 +52,10 @@ export class ParticleEngine {
     this.scene.background = new THREE.Color('#000000');
     this.scene.fog = new THREE.Fog('#000000', 3, 12);
 
-    this.camera = new THREE.PerspectiveCamera(
-      60,
-      this.container.clientWidth / this.container.clientHeight,
-      0.1,
-      100
-    );
+    const aspect = (this.container.clientWidth && this.container.clientHeight)
+      ? this.container.clientWidth / this.container.clientHeight
+      : 16 / 9;
+    this.camera = new THREE.PerspectiveCamera(60, aspect, 0.1, 100);
     this.camera.position.z = 5;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
@@ -154,6 +151,7 @@ export class ParticleEngine {
   _onResize() {
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;
+    if (!w || !h) return;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
@@ -162,14 +160,12 @@ export class ParticleEngine {
   /**
    * Trigger mode switch with transition animation
    */
-  switchMode(targetMode, targetCenters, targetDirs) {
+  switchMode(targetMode, targetCenters) {
     if (targetMode === this.targetMode && !this.isTransitioning) return;
     this.prevModeCenters = this._snapshotCurrentCenters();
-    this.prevModeDirs = this._snapshotCurrentDirs();
     this.prevMode = this.currentMode;
     this.targetMode = targetMode;
     this._targetCenters = targetCenters;
-    this._targetDirs = targetDirs;
     this.transitionStart = performance.now();
     this.isTransitioning = true;
 
@@ -181,25 +177,6 @@ export class ParticleEngine {
     const snap = new Float32Array(TOTAL_PARTICLES * 3);
     snap.set(this.basePositions);
     return snap;
-  }
-
-  _snapshotCurrentDirs() {
-    const dirs = new Float32Array(TOTAL_PARTICLES * 3);
-    for (let s = 0; s < SWORD_COUNT; s++) {
-      const base = s * PARTICLES_PER_SWORD * 3;
-      const tipX = this.basePositions[base], tipY = this.basePositions[base+1], tipZ = this.basePositions[base+2];
-      const hiltIdx = base + (PARTICLES_PER_SWORD-1)*3;
-      const hiltX = this.basePositions[hiltIdx], hiltY = this.basePositions[hiltIdx+1], hiltZ = this.basePositions[hiltIdx+2];
-      const dx = tipX - hiltX, dy = tipY - hiltY, dz = tipZ - hiltZ;
-      const len = Math.sqrt(dx*dx+dy*dy+dz*dz) || 1;
-      for (let p = 0; p < PARTICLES_PER_SWORD; p++) {
-        const idx = (s * PARTICLES_PER_SWORD + p) * 3;
-        dirs[idx] = dx / len;
-        dirs[idx + 1] = dy / len;
-        dirs[idx + 2] = dz / len;
-      }
-    }
-    return dirs;
   }
 
   updateSnakeDirection(dx, dy) {
@@ -217,13 +194,13 @@ export class ParticleEngine {
     if (this.isTransitioning && this._targetCenters) {
       const elapsed = now - this.transitionStart;
       const progress = Math.min(1, elapsed / TRANSITION_MS);
-      const ease = progress < 0.5
+      const easedProgress = progress < 0.5
         ? 4 * progress * progress * progress
         : 1 - Math.pow(-2 * progress + 2, 3) / 2;
 
       for (let i = 0; i < TOTAL_PARTICLES * 3; i++) {
         this.basePositions[i] = this.prevModeCenters[i] +
-          (this._targetCenters[i] - this.prevModeCenters[i]) * ease;
+          (this._targetCenters[i] - this.prevModeCenters[i]) * easedProgress;
       }
 
       if (progress >= 1) {
@@ -242,6 +219,9 @@ export class ParticleEngine {
         break;
       case 'METEOR':
         this._maxTrailFrames = TRAIL_FRAMES_METEOR;
+        break;
+      default:
+        this._maxTrailFrames = TRAIL_FRAMES;
         break;
       case 'SNAKE':
         // Real-time snake: regenerate snake positions toward target
@@ -303,9 +283,7 @@ export class ParticleEngine {
         trailPoints.visible = true;
         const trailPos = trailPoints.geometry.attributes.position.array;
         const hist = this._trailHistory[historyIdx];
-        for (let i = 0; i < TOTAL_PARTICLES * 3; i++) {
-          trailPos[i] = hist[i];
-        }
+        trailPos.set(hist);
         trailPoints.geometry.attributes.position.needsUpdate = true;
         trailPoints.material.opacity = 0.08 * (1 - layerIdx / this._maxTrailFrames);
       } else {

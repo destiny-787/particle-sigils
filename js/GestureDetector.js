@@ -42,9 +42,9 @@ export class GestureDetector {
     this._handVelocityY = 0;
     this._lastMode = 'BALL';
 
-    // Hysteresis for stable finger count (prevents single-frame misdetection)
-    this._stableFingerCount = 0;
-    this._countChangeFrames = 0;
+    // Time-based mode debounce (prevents flicker from single-frame misdetections)
+    this._pendingMode = null;
+    this._debounceStart = 0;
 
     this.hands = null;
     this.camera = null;
@@ -59,8 +59,8 @@ export class GestureDetector {
     this.hands.setOptions({
       maxNumHands: 1,
       modelComplexity: 1,
-      minDetectionConfidence: 0.7,
-      minTrackingConfidence: 0.5,
+      minDetectionConfidence: 0.55,
+      minTrackingConfidence: 0.4,
     });
 
     this.hands.onResults((results) => this._onResults(results));
@@ -122,18 +122,23 @@ export class GestureDetector {
         }
       }
 
-      // Direction ONLY in pointing gesture: index+middle extended, 2-3 fingers total
-      const idxExt = Math.hypot(lm[INDEX_TIP].x - lm[INDEX_MCP].x, lm[INDEX_TIP].y - lm[INDEX_MCP].y);
-      const midExt = Math.hypot(lm[MIDDLE_TIP].x - lm[MIDDLE_MCP].x, lm[MIDDLE_TIP].y - lm[MIDDLE_MCP].y);
-      const isPointing = idxExt > EXTENDED_THRESHOLD
-                      && midExt > EXTENDED_THRESHOLD
-                      && extCount >= 2
-                      && extCount <= 3;
+      // Soft direction weight based on finger extension:
+      // Full weight at 2 extended fingers (pointing), decays for 1 or 3+ fingers,
+      // but never reaches 0 — direction always tracks, just with reduced strength.
+      let dirWeight;
+      if (extCount === 2) {
+        dirWeight = 1.0;                           // perfect pointing
+      } else if (extCount === 1 || extCount === 3) {
+        dirWeight = 0.5;                           // partial pointing
+      } else {
+        dirWeight = 0.15;                          // open/closed hand — weak tracking
+      }
 
-      const extFactor = isPointing ? 1 : 0;
-
-      this._rawDirX = Math.max(-1, Math.min(1, this._rawDirX * 0.4 + rawDx * 0.6 * extFactor));
-      this._rawDirY = Math.max(-1, Math.min(1, this._rawDirY * 0.4 + rawDy * 0.6 * extFactor));
+      this._rawDirX += (rawDx * dirWeight - this._rawDirX) * 0.3;
+      this._rawDirY += (rawDy * dirWeight - this._rawDirY) * 0.3;
+      // Soft-clamp
+      this._rawDirX = Math.max(-1, Math.min(1, this._rawDirX));
+      this._rawDirY = Math.max(-1, Math.min(1, this._rawDirY));
 
       // --- Open/Close: fingertip-to-MCP distance (all 5 fingers) ---
       let totalDist = 0;
@@ -181,40 +186,42 @@ export class GestureDetector {
 
   /**
    * Returns current active mode based on finger count + velocity.
+   * Uses 150ms time-based debounce to prevent single-frame flicker.
    * @returns {string} 'BALL'|'SCATTER'|'METEOR'|'SNAKE'
    */
   getActiveMode() {
     const extCount = this._getExtendedFingerCount();
     const isMovingDown = this._handVelocityY > 0.3;
 
-    if (!this.handDetected) return this._lastMode || 'BALL';
+    if (!this.handDetected) {
+      this._pendingMode = null;
+      return this._lastMode || 'BALL';
+    }
 
-    // Hysteresis: require 3 consecutive frames to confirm finger count change
-    // This prevents single-frame misdetections (e.g. 2 fingers briefly detected as 1)
-    if (extCount !== this._stableFingerCount) {
-      this._countChangeFrames++;
-      if (this._countChangeFrames >= 2) {
-        this._stableFingerCount = extCount;
-        this._countChangeFrames = 0;
-      }
-      // Use the still-stable count until hysteresis confirms the change
-      // (fall through to mode decision using stable count)
+    // Determine target mode from raw finger count
+    let target;
+    if (extCount <= 1) {
+      target = 'BALL';
+    } else if (extCount === 2) {
+      target = 'SNAKE';
+    } else if (extCount >= 4 && isMovingDown) {
+      target = 'METEOR';
+    } else if (extCount >= 4) {
+      target = 'SCATTER';
     } else {
-      this._countChangeFrames = 0;
+      // 3 fingers: stay in current mode (ambiguous — could be sloppy 2 or 4)
+      target = this._lastMode;
     }
 
-    const count = this._stableFingerCount;
-
-    if (count <= 1) {
-      this._lastMode = 'BALL';
-    } else if (count === 2) {
-      this._lastMode = 'SNAKE';
-    } else if (count >= 4 && isMovingDown) {
-      this._lastMode = 'METEOR';
-    } else if (count >= 4) {
-      this._lastMode = 'SCATTER';
+    // 150ms debounce: target must be stable before committing
+    const now = performance.now();
+    if (target !== this._pendingMode) {
+      this._pendingMode = target;
+      this._debounceStart = now;
     }
-    // 3 fingers: keep last mode
+    if (this._pendingMode && (now - this._debounceStart) >= 150) {
+      this._lastMode = this._pendingMode;
+    }
 
     return this._lastMode || 'BALL';
   }

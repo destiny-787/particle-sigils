@@ -21,7 +21,7 @@ export class SwordArmy {
   /**
    * Generate all 60000 particle positions for a given mode.
    * Each sword produces 20 particles in sword-outline shape:
-   *   tip (1), body (10), guard (2), hilt (6).
+   *   tip (1), body (10), guard (2), hilt (7).
    * @param {string} mode - One of MODES
    * @returns {Float32Array} Flat array of 180000 floats (60000 x,y,z)
    */
@@ -62,15 +62,15 @@ export class SwordArmy {
       const py = pyn / plen;
       const pz = pzn / plen;
 
-      // --- Particle 0: tip at +0.15 along sword direction ---
-      positions[base]     = cx + dx * 0.15;
-      positions[base + 1] = cy + dy * 0.15;
-      positions[base + 2] = cz + dz * 0.15;
+      // --- Particle 0: tip at +0.18 along sword direction ---
+      positions[base]     = cx + dx * 0.18;
+      positions[base + 1] = cy + dy * 0.18;
+      positions[base + 2] = cz + dz * 0.18;
 
       // --- Particles 1-10: body interpolated from near-tip toward guard ---
-      // offsets: 0.135, 0.12, ..., 0.015
+      // offsets: 0.162, 0.144, ..., 0.018
       for (let b = 0; b < 10; b++) {
-        const offset = 0.15 * (1 - (b + 1) / 10);
+        const offset = 0.18 * (1 - (b + 1) / 10);
         const bi = base + (b + 1) * 3;
         positions[bi]     = cx + dx * offset;
         positions[bi + 1] = cy + dy * offset;
@@ -79,17 +79,18 @@ export class SwordArmy {
 
       // --- Particles 11-12: guard perpendicular to sword direction, ±0.015 width ---
       // guard sits at the center position (offset 0)
-      positions[base + 11 * 3]     = cx + px * 0.015;
-      positions[base + 11 * 3 + 1] = cy + py * 0.015;
-      positions[base + 11 * 3 + 2] = cz + pz * 0.015;
+      const gBase = base + 11 * 3;
+      positions[gBase]     = cx + px * 0.015;
+      positions[gBase + 1] = cy + py * 0.015;
+      positions[gBase + 2] = cz + pz * 0.015;
 
-      positions[base + 12 * 3]     = cx - px * 0.015;
-      positions[base + 12 * 3 + 1] = cy - py * 0.015;
-      positions[base + 12 * 3 + 2] = cz - pz * 0.015;
+      positions[gBase + 3]     = cx - px * 0.015;
+      positions[gBase + 4] = cy - py * 0.015;
+      positions[gBase + 5] = cz - pz * 0.015;
 
-      // --- Particles 13-18: hilt, 6 particles behind guard, 0.08 length ---
-      for (let h = 0; h < 6; h++) {
-        const offset = -(h + 1) * 0.08 / 6;
+      // --- Particles 13-19: hilt, 7 particles behind guard, 0.12 length ---
+      for (let h = 0; h < 7; h++) {
+        const offset = -(h + 1) / 7 * 0.12;
         const hi = base + (13 + h) * 3;
         positions[hi]     = cx + dx * offset;
         positions[hi + 1] = cy + dy * offset;

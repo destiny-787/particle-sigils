@@ -66,15 +66,19 @@ let pipFrameCounter = 0;
 function loop() {
   requestAnimationFrame(loop);
 
-  // 1. Poll gesture detector for current mode
-  const newMode = gestureDetector.getActiveMode();
-
-  // 2. Handle mode switch
-  if (newMode !== activeMode) {
-    activeMode = newMode;
-    const targetCenters = swordArmy.getPositions(activeMode);
-    particleEngine.switchMode(activeMode, targetCenters);
-    controlPanel.setActiveMode(activeMode);
+  // 1. Poll gesture detector for current mode (only when hand detected)
+  if (gestureDetector.handDetected) {
+    const newMode = gestureDetector.getActiveMode();
+    if (newMode !== activeMode) {
+      // Reset meteor offset when leaving METEOR mode
+      if (activeMode === 'METEOR') {
+        particleEngine.meteorOffsetY = 0;
+      }
+      activeMode = newMode;
+      const targetCenters = swordArmy.getPositions(activeMode);
+      particleEngine.switchMode(activeMode, targetCenters);
+      controlPanel.setActiveMode(activeMode);
+    }
   }
 
   // 3. Mode-specific gesture data
@@ -112,6 +116,10 @@ document.addEventListener('keydown', (e) => {
   e.preventDefault();
 
   if (mode === activeMode) return;
+  // Reset meteor offset when leaving METEOR mode
+  if (activeMode === 'METEOR') {
+    particleEngine.meteorOffsetY = 0;
+  }
   activeMode = mode;
   const targetCenters = swordArmy.getPositions(activeMode);
   particleEngine.switchMode(activeMode, targetCenters);

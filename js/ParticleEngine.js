@@ -219,6 +219,8 @@ export class ParticleEngine {
         break;
       case 'METEOR':
         this._maxTrailFrames = TRAIL_FRAMES_METEOR;
+        // Apply accumulated meteor offset as group Y translation
+        this.points.position.y += (this.meteorOffsetY - this.points.position.y) * 0.15;
         break;
       default:
         this._maxTrailFrames = TRAIL_FRAMES;

@@ -176,18 +176,23 @@ export class GestureDetector {
 
   /**
    * Count extended fingers (non-thumb only).
-   * A finger is "extended" if tip projects >1.0× past PIP along MCP→PIP.
+   * Uses self-calibrating relative threshold: a finger counts as extended
+   * if its extension exceeds 45% of the most-extended finger.
+   * Minimum absolute threshold 0.22 prevents counting curled fingers.
+   *
+   * Examples: pointing=[0.95,0.3,0.1,0.05]→1, fist=[0.1,0.08,0.05,0.03]→0
    */
   _getExtendedFingerCount() {
     if (!this.landmarks) return 0;
     const lm = this.landmarks;
-    let count = 0;
-    for (const [mcp, pip, tip] of FINGERS) {
-      if (this._fingerExtension(lm, mcp, pip, tip) > 0.35) {
-        count++;
-      }
-    }
-    return count;
+    const exts = FINGERS.map(([mcp, pip, tip]) =>
+      this._fingerExtension(lm, mcp, pip, tip));
+
+    const maxExt = Math.max(...exts);
+    // Self-calibrating: 45% of max, floor at 0.22
+    const threshold = Math.max(maxExt * 0.45, 0.22);
+
+    return exts.filter(e => e > threshold).length;
   }
 
   /** Smoothed open/close ratio (0=fist, 1=open) */

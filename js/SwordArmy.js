@@ -5,9 +5,6 @@
 const SWORD_COUNT = 720;
 const TOTAL_PARTICLES = SWORD_COUNT;
 
-// Snake config
-const STRAND_COUNT = 6;
-const SWORDS_PER_STRAND = Math.floor(SWORD_COUNT / STRAND_COUNT); // 120
 const PATH_MAX = 400;  // ring buffer capacity for head position history
 
 export const MODES = ['BALL', 'SCATTER', 'METEOR', 'SNAKE'];
@@ -121,55 +118,78 @@ export class SwordArmy {
   }
 
   /**
-   * SNAKE — Multi-strand "river of swords".
-   * 8 parallel strands flowing along a 3D path carved by the head.
-   * Head moves with momentum-based physics, full 720° freedom.
+   * SNAKE — Elliptical cylinder tube of swords flowing along 3D path.
+   * Each sword is placed on a random point of the elliptical cross-section
+   * perpendicular to the path tangent, creating a thick 3D "river."
+   * No flat parallel strands — full volumetric distribution.
    */
   _genSnake(c) {
     const pathLen = this._snakePathLen;
     if (pathLen < 2) return;
 
-    const halfStrands = (STRAND_COUNT - 1) / 2;
-    const spacing = 0.28;
+    // Elliptical cross-section semi-axes (wider horizontally)
+    const a = 0.50;  // horizontal radius
+    const b = 0.22;  // vertical radius
 
-    let idx = 0;
-    for (let s = 0; s < STRAND_COUNT; s++) {
-      const offset = (s - halfStrands) * spacing;
+    for (let i = 0; i < SWORD_COUNT; i++) {
+      // Position along path: 0 = head, 1 = tail
+      const t = i / (SWORD_COUNT - 1);
+      const readOff = Math.floor(t * (pathLen - 1));
+      const readIdx = (this._snakePathHead - 1 - readOff + PATH_MAX) % PATH_MAX;
 
-      for (let j = 0; j < SWORDS_PER_STRAND && idx < SWORD_COUNT; j++) {
-        const t = j / (SWORDS_PER_STRAND - 1); // 0=head, 1=tail
-        // Read from ring buffer: newer entries first (head at t=0)
-        const readOff = Math.floor(t * (pathLen - 1));
-        const readIdx = (this._snakePathHead - 1 - readOff + PATH_MAX) % PATH_MAX;
+      const px = this._snakePath[readIdx * 3];
+      const py = this._snakePath[readIdx * 3 + 1];
+      const pz = this._snakePath[readIdx * 3 + 2];
 
-        const px = this._snakePath[readIdx * 3];
-        const py = this._snakePath[readIdx * 3 + 1];
-        const pz = this._snakePath[readIdx * 3 + 2];
+      // Path tangent via central difference
+      const nextI = (readIdx + 1) % PATH_MAX;
+      const prevI = (readIdx - 1 + PATH_MAX) % PATH_MAX;
+      const ttx = this._snakePath[nextI * 3] - this._snakePath[prevI * 3];
+      const tty = this._snakePath[nextI * 3 + 1] - this._snakePath[prevI * 3 + 1];
+      const ttz = this._snakePath[nextI * 3 + 2] - this._snakePath[prevI * 3 + 2];
+      const tLen = Math.sqrt(ttx * ttx + tty * tty + ttz * ttz) || 0.001;
+      const Tx = ttx / tLen, Ty = tty / tLen, Tz = ttz / tLen;
 
-        // Compute path tangent for perpendicular offset
-        const nextI = (readIdx + 1) % PATH_MAX;
-        const prevI = (readIdx - 1 + PATH_MAX) % PATH_MAX;
-        const tx = this._snakePath[nextI * 3] - this._snakePath[prevI * 3];
-        const ty = this._snakePath[nextI * 3 + 1] - this._snakePath[prevI * 3 + 1];
-        const tz = this._snakePath[nextI * 3 + 2] - this._snakePath[prevI * 3 + 2];
-
-        // Perpendicular in XZ plane (cross with up vector)
-        const tLen = Math.sqrt(tx * tx + tz * tz) || 0.001;
-        const perpX = -tz / tLen;
-        const perpZ = tx / tLen;
-
-        // Add subtle organic variation
-        const jitterX = (Math.random() - 0.5) * 0.06;
-        const jitterY = (Math.random() - 0.5) * 0.06;
-        const jitterZ = (Math.random() - 0.5) * 0.06;
-
-        // Hard clamp to screen bounds — no sword ever leaves the visible area
-        const SBX = 4.0, SBY = 2.5, SBZ = 3.0;
-        c[idx * 3]     = Math.max(-SBX, Math.min(SBX, px + perpX * offset + jitterX));
-        c[idx * 3 + 1] = Math.max(-SBY, Math.min(SBY, py + jitterY));
-        c[idx * 3 + 2] = Math.max(-SBZ, Math.min(SBZ, pz + perpZ * offset + jitterZ));
-        idx++;
+      // Build stable cross-section frame (Frenet-style)
+      // N = normalized cross(world-up, T), B = cross(T, N)
+      let Nx, Ny, Nz, Bx, By, Bz;
+      if (Math.abs(Ty) > 0.99) {
+        // T nearly vertical — use world X as normal
+        Nx = 0; Ny = -Tz; Nz = Ty;
+        const nLen = Math.sqrt(Ny * Ny + Nz * Nz) || 0.001;
+        Ny /= nLen; Nz /= nLen;
+        // B = T × N ≈ (T_y*N_z - T_z*N_y, T_z*N_x - T_x*N_z, T_x*N_y - T_y*N_x)
+        Bx = Ty * Nz - Tz * Ny;
+        By = Tz * Nx - Tx * Nz;
+        Bz = Tx * Ny - Ty * Nx;
+      } else {
+        // N = cross((0,1,0), T) / |...|
+        const nLen = Math.sqrt(Tx * Tx + Tz * Tz); // |cross((0,1,0),T)|
+        Nx = -Tz / nLen;
+        Ny = 0;
+        Nz = Tx / nLen;
+        // B = cross(T, N) — automatically unit if T⊥N
+        Bx = Ty * Nz - Tz * Ny;
+        By = Tz * Nx - Tx * Nz;
+        Bz = Tx * Ny - Ty * Nx;
       }
+
+      // Random position on elliptical cross-section
+      const theta = Math.random() * Math.PI * 2;
+      const r = Math.sqrt(Math.random()); // sqrt for uniform area fill
+      const ex = r * a * Math.cos(theta);
+      const ey = r * b * Math.sin(theta);
+
+      // Final position: path point + cross-section offset
+      const sx = px + ex * Nx + ey * Bx;
+      const sy = py + ex * Ny + ey * By;
+      const sz = pz + ex * Nz + ey * Bz;
+
+      // Hard clamp to visible bounds
+      const SBX = 3.5, SBY = 2.3, SBZ = 2.8;
+      c[i * 3]     = Math.max(-SBX, Math.min(SBX, sx));
+      c[i * 3 + 1] = Math.max(-SBY, Math.min(SBY, sy));
+      c[i * 3 + 2] = Math.max(-SBZ, Math.min(SBZ, sz));
     }
   }
 

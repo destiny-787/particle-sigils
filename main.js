@@ -1,6 +1,9 @@
-// main.js
+// main.js — State Machine Orchestration
+// Integrates SwordArmy, ParticleEngine, GestureDetector, and ControlPanel
+// with a 4-mode gesture state machine (BALL / SCATTER / METEOR / SNAKE).
+
+import { SwordArmy } from './js/SwordArmy.js';
 import { ParticleEngine } from './js/ParticleEngine.js';
-import { TemplateRegistry } from './js/TemplateRegistry.js';
 import { GestureDetector } from './js/GestureDetector.js';
 import { ControlPanel } from './js/ControlPanel.js';
 
@@ -8,12 +11,18 @@ import { ControlPanel } from './js/ControlPanel.js';
 
 const container = document.getElementById('canvas-container');
 const particleEngine = new ParticleEngine(container);
-const templateRegistry = new TemplateRegistry();
+const swordArmy = new SwordArmy();
 const controlPanel = new ControlPanel();
 
-// Set initial template positions
-const initialPositions = templateRegistry.generate('heart');
-particleEngine.setBasePositions(initialPositions);
+// Set initial base positions to BALL mode
+const initialPositions = swordArmy.getPositions('BALL');
+particleEngine.basePositions.set(initialPositions);
+
+// ControlPanel color callback
+controlPanel.onColorChange = (hex) => {
+  // ParticleEngine does not currently expose a setColor method;
+  // this is a placeholder for future integration.
+};
 
 // --- Gesture Detector ---
 
@@ -28,8 +37,6 @@ const gestureDetector = new GestureDetector({
 gestureDetector.start().catch(err => {
   console.warn('Camera access denied or error:', err.message);
   controlPanel.setHandDetected(false);
-  // Fallback: mouse-based control
-  enableMouseFallback(particleEngine);
 });
 
 // --- Webcam PIP drawing ---
@@ -51,65 +58,65 @@ function drawPIP() {
   }
 }
 
-// --- Control callbacks ---
-
-controlPanel.onTemplateChange = (name) => {
-  const positions = templateRegistry.switchTemplate(name);
-  if (positions) {
-    particleEngine.setBasePositions(positions);
-  }
-};
-
-controlPanel.onColorChange = (hex) => {
-  particleEngine.setColor(hex);
-};
-
 // --- Animation Loop ---
 
+let activeMode = 'BALL';
 let pipFrameCounter = 0;
 
 function loop() {
   requestAnimationFrame(loop);
 
-  // Gesture → spread
-  const openRatio = gestureDetector.getOpenRatio();
-  particleEngine.setSpreadRatio(openRatio);
-  controlPanel.updateGestureBar(openRatio);
+  // 1. Poll gesture detector for current mode
+  const newMode = gestureDetector.getActiveMode();
 
-  // Gesture direction → rotation (stop when no hand)
-  if (gestureDetector.handDetected) {
-    const { dx, dy } = gestureDetector.getDirection();
-    particleEngine.setRotationVelocity(dx, dy);
-  } else {
-    particleEngine.setRotationVelocity(0, 0);
+  // 2. Handle mode switch
+  if (newMode !== activeMode) {
+    activeMode = newMode;
+    const targetCenters = swordArmy.getPositions(activeMode);
+    particleEngine.switchMode(activeMode, targetCenters);
+    controlPanel.setActiveMode(activeMode);
   }
 
-  // Update PIP every 3 frames (~20fps for webcam overlay)
+  // 3. Mode-specific gesture data
+  switch (activeMode) {
+    case 'SNAKE': {
+      const { dx, dy } = gestureDetector.getDirection();
+      particleEngine.updateSnakeDirection(dx, dy);
+      break;
+    }
+    case 'METEOR':
+      particleEngine.meteorOffsetY = gestureDetector.getMeteorVelocity();
+      break;
+  }
+
+  // 4. Gesture open ratio → gesture bar
+  const openRatio = gestureDetector.getOpenRatio();
+  controlPanel.updateGestureBar(openRatio);
+
+  // 5. Update PIP every 3 frames (~20fps for webcam overlay)
   pipFrameCounter++;
   if (pipFrameCounter % 3 === 0) {
     drawPIP();
   }
 
-  // ParticleEngine renders internally
-  particleEngine.update();
+  // 6. Main update — ParticleEngine renders internally
+  particleEngine.update(swordArmy);
 }
 
-// --- Mouse fallback (when camera unavailable) ---
+// --- Keyboard fallback (1-4 to switch modes) ---
 
-function enableMouseFallback(engine) {
-  document.addEventListener('mousemove', (e) => {
-    const ratio = e.clientX / window.innerWidth;
-    engine.setSpreadRatio(ratio);
-    controlPanel.updateGestureBar(ratio);
-  });
-  document.addEventListener('wheel', (e) => {
-    const current = engine.targetSpread;
-    const delta = e.deltaY > 0 ? -0.1 : 0.1;
-    const newVal = Math.max(1.0, Math.min(2.8, current + delta));
-    engine.setSpreadRatio((newVal - 1.0) / 1.8);
-  });
-  console.log('Mouse fallback enabled: move mouse X for spread, scroll for fine control');
-}
+document.addEventListener('keydown', (e) => {
+  const keyMap = { '1': 'BALL', '2': 'SCATTER', '3': 'METEOR', '4': 'SNAKE' };
+  const mode = keyMap[e.key];
+  if (!mode) return;
+  e.preventDefault();
+
+  if (mode === activeMode) return;
+  activeMode = mode;
+  const targetCenters = swordArmy.getPositions(activeMode);
+  particleEngine.switchMode(activeMode, targetCenters);
+  controlPanel.setActiveMode(activeMode);
+});
 
 // --- Start ---
 

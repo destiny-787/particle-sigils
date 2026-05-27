@@ -125,7 +125,7 @@ export class ParticleEngine {
    * @param {number} ratio - 0 (fist) to 1 (open hand)
    */
   setSpreadRatio(ratio) {
-    this.targetSpread = 1.0 + ratio * 1.8; // fist→1.0 (original), open→2.8 (fills screen)
+    this.targetSpread = 1.0 + ratio * 3.0; // fist→1.0, open→4.0 (fills most of screen)
   }
 
   /**
@@ -134,8 +134,8 @@ export class ParticleEngine {
    * @param {number} dy - vertical direction (-1 down, +1 up)
    */
   setRotationVelocity(dx, dy) {
-    this._targetRotVelX = dy * 0.02; // up/down → rotate around X
-    this._targetRotVelY = dx * 0.02; // left/right → rotate around Y
+    this._targetRotVelX = dy * 0.05; // up/down → rotate around X
+    this._targetRotVelY = dx * 0.05; // left/right → rotate around Y
   }
 
   /**
@@ -178,8 +178,8 @@ export class ParticleEngine {
     this.points.geometry.attributes.position.needsUpdate = true;
 
     // Rotation: smooth direction-driven velocity, with gentle auto-rotation fallback
-    this._rotVelX += (this._targetRotVelX - this._rotVelX) * 0.1;
-    this._rotVelY += (this._targetRotVelY - this._rotVelY) * 0.1;
+    this._rotVelX += (this._targetRotVelX - this._rotVelX) * 0.25;
+    this._rotVelY += (this._targetRotVelY - this._rotVelY) * 0.25;
 
     // Only rotate when gesture direction is active; stay still otherwise
     this.points.rotation.y += this._rotVelY;

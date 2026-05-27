@@ -28,9 +28,7 @@ export class GestureDetector {
     this.onHandStatusChange = options.onHandStatusChange || (() => {});
     this.videoElement = options.videoElement || null;
 
-    // Direction tracking via frame-to-frame wrist delta
-    this._prevWristX = null;
-    this._prevWristY = null;
+    // Direction tracking via hand orientation (wrist→fingertips vector)
     this._rawDirX = 0;
     this._rawDirY = 0;
     this._smoothDirX = 0;
@@ -79,27 +77,28 @@ export class GestureDetector {
       if (!this.handDetected) {
         this.handDetected = true;
         this.onHandStatusChange(true);
-        this._prevWristX = null; // reset on re-entry
-        this._prevWristY = null;
       }
 
       this.landmarks = lm;
 
-      // --- Direction: frame-to-frame wrist delta ---
-      const wx = lm[WRIST].x;
-      const wy = lm[WRIST].y;
+      // --- Direction: hand orientation (wrist → fingertip midpoint) ---
+      // This tracks where the hand is POINTING, not just movement velocity.
+      // Turn your hand → the pattern rotates and stays rotated.
+      const wx = lm[WRIST].x, wy = lm[WRIST].y;
+      const midTipX = (lm[INDEX_TIP].x + lm[MIDDLE_TIP].x) / 2;
+      const midTipY = (lm[INDEX_TIP].y + lm[MIDDLE_TIP].y) / 2;
 
-      if (this._prevWristX !== null) {
-        // Raw delta (in normalized coords, ~0-1 range), multiply to amplify
-        const rawDx = (wx - this._prevWristX) * 25;
-        const rawDy = (this._prevWristY - wy) * 25;  // inverted: y down in MediaPipe
-        // Clamp to [-1, 1] and smooth via exponential average
-        this._rawDirX = Math.max(-1, Math.min(1, this._rawDirX * 0.6 + rawDx * 0.4));
-        this._rawDirY = Math.max(-1, Math.min(1, this._rawDirY * 0.6 + rawDy * 0.4));
-      }
+      // Direction from wrist to fingertip midpoint
+      // dx>0 = pointing right, dy>0 = pointing up
+      const rawDx = (midTipX - wx) * 4;
+      const rawDy = (wy - midTipY) * 4;
 
-      this._prevWristX = wx;
-      this._prevWristY = wy;
+      // Fast EMA smoothing
+      const speed = 0.5;
+      this._rawDirX += (rawDx - this._rawDirX) * speed;
+      this._rawDirY += (rawDy - this._rawDirY) * speed;
+      this._rawDirX = Math.max(-1, Math.min(1, this._rawDirX));
+      this._rawDirY = Math.max(-1, Math.min(1, this._rawDirY));
 
       // --- Open/Close: fingertip-to-MCP distance (position-independent) ---
       let totalDist = 0;
@@ -119,8 +118,6 @@ export class GestureDetector {
       if (this.handDetected) {
         this.handDetected = false;
         this.onHandStatusChange(false);
-        this._prevWristX = null;
-        this._prevWristY = null;
         this._rawDirX = 0;
         this._rawDirY = 0;
       }

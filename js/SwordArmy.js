@@ -57,7 +57,7 @@ export class SwordArmy {
       const pxn = dy * uz - dz * uy;
       const pyn = dz * ux - dx * uz;
       const pzn = dx * uy - dy * ux;
-      const plen = Math.hypot(pxn, pyn, pzn);
+      const plen = Math.hypot(pxn, pyn, pzn) || 1;
       const px = pxn / plen;
       const py = pyn / plen;
       const pz = pzn / plen;
@@ -251,17 +251,30 @@ export class SwordArmy {
       centers[i * 3 + 1] = y;
       centers[i * 3 + 2] = z;
 
-      // Tangent direction: sample slightly ahead on the curve
+      // Tangent direction: two-sided difference for stable derivative at endpoints
       const dt = 0.001;
-      const t2 = Math.min(1, t + dt);
-      const tx = Math.sin(t2 * Math.PI * 2.5) * 0.4 - x;
-      const ty = (startY - t2 * length) - y;
-      const tz = Math.cos(t2 * Math.PI * 2.5) * 0.2 - z;
-      const tlen = Math.hypot(tx, ty, tz);
+      const tFwd = Math.min(1, t + dt);
+      const tBwd = Math.max(0, t - dt);
+      const tx = (Math.sin(tFwd * Math.PI * 2.5) * 0.4) - (Math.sin(tBwd * Math.PI * 2.5) * 0.4);
+      const ty = -((startY - tFwd * 3.0) - (startY - tBwd * 3.0));
+      const tz = (Math.cos(tFwd * Math.PI * 2.5) * 0.2) - (Math.cos(tBwd * Math.PI * 2.5) * 0.2);
+      const tlen = Math.hypot(tx, ty, tz) || 1;
 
       dirs[i * 3]     = tx / tlen;
       dirs[i * 3 + 1] = ty / tlen;
       dirs[i * 3 + 2] = tz / tlen;
+    }
+
+    // Rotate snake toward snakeTarget direction
+    const rotY = this.snakeTarget.x * Math.PI * 0.5;
+    const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+    for (let i = 0; i < SWORD_COUNT; i++) {
+      const cx = centers[i*3], cz = centers[i*3+2];
+      centers[i*3]   = cx * cosY - cz * sinY;
+      centers[i*3+2] = cx * sinY + cz * cosY;
+      const dx = dirs[i*3], dz = dirs[i*3+2];
+      dirs[i*3]   = dx * cosY - dz * sinY;
+      dirs[i*3+2] = dx * sinY + dz * cosY;
     }
   }
 

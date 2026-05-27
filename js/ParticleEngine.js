@@ -56,7 +56,7 @@ export class ParticleEngine {
       ? this.container.clientWidth / this.container.clientHeight
       : 16 / 9;
     this.camera = new THREE.PerspectiveCamera(60, aspect, 0.1, 100);
-    this.camera.position.z = 5;
+    this.camera.position.z = 4;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     this.renderer.setSize(this.container.clientWidth, this.container.clientHeight);
@@ -110,7 +110,7 @@ export class ParticleEngine {
     const texture = new THREE.CanvasTexture(canvas);
 
     const material = new THREE.PointsMaterial({
-      size: 0.02,
+      size: 0.028,
       map: texture,
       vertexColors: true,
       blending: THREE.AdditiveBlending,
@@ -219,15 +219,11 @@ export class ParticleEngine {
         break;
       case 'METEOR':
         this._maxTrailFrames = TRAIL_FRAMES_METEOR;
-        // Apply accumulated meteor offset directly as group translation
-        this.points.position.y += this.meteorOffsetY;
+        // Continuous fall — speed boosted by hand velocity
+        this.points.position.y -= 0.025 + Math.abs(this.meteorOffsetY) * 0.05;
         break;
       default:
         this._maxTrailFrames = TRAIL_FRAMES;
-        // Gradually return group position to center when not in METEOR
-        if (Math.abs(this.points.position.y) > 0.01) {
-          this.points.position.y *= 0.85;
-        }
         break;
       case 'SNAKE':
         // Real-time snake: regenerate snake positions toward target
@@ -244,6 +240,11 @@ export class ParticleEngine {
         }
         this._maxTrailFrames = TRAIL_FRAMES;
         break;
+    }
+
+    // 2b. Reset group translation when not in METEOR
+    if (this.currentMode !== 'METEOR' && Math.abs(this.points.position.y) > 0.005) {
+      this.points.position.y *= 0.85;
     }
 
     // 3. Trail update
@@ -266,7 +267,7 @@ export class ParticleEngine {
     }
 
     // 6. Dynamic particle size
-    const sizeMap = { BALL: 0.018, SCATTER: 0.022, METEOR: 0.025, SNAKE: 0.02 };
+    const sizeMap = { BALL: 0.028, SCATTER: 0.035, METEOR: 0.040, SNAKE: 0.032 };
     this.points.material.size = sizeMap[this.currentMode] || 0.02;
 
     // 7. Render

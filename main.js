@@ -88,12 +88,11 @@ function loop() {
       particleEngine.updateSnakeDirection(dx, dy);
       break;
     }
-    case 'METEOR': {
-      // Always fall: base speed + hand-velocity boost
-      const vel = gestureDetector.handDetected ? gestureDetector.getMeteorVelocity() : 0.3;
-      particleEngine.meteorOffsetY = -(0.005 + vel * 0.04);
+    case 'METEOR':
+      // Pass hand velocity to engine for fall speed boost
+      particleEngine.meteorOffsetY = gestureDetector.handDetected
+        ? gestureDetector.getMeteorVelocity() : 0.3;
       break;
-    }
   }
 
   // 4. Gesture open ratio → gesture bar

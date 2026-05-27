@@ -62,11 +62,11 @@ export class SwordArmy {
       const py = pyn / plen;
       const pz = pzn / plen;
 
-      // Sword layout (20 particles, total length ~0.43):
+      // Sword layout (20 particles, total length ~0.65):
       //   tip(1) → blade(10) → guard(3) → hilt(6)
-      const bladeLen = 0.25;   // tip extends 0.25 forward
-      const hiltLen = 0.18;    // hilt extends 0.18 backward
-      const guardW = 0.04;     // guard half-width
+      const bladeLen = 0.40;   // tip extends 0.40 forward
+      const hiltLen = 0.25;    // hilt extends 0.25 backward
+      const guardW = 0.06;     // guard half-width
 
       // --- Particle 0: sharp tip at +bladeLen ---
       positions[base]     = cx + dx * bladeLen;
@@ -295,6 +295,9 @@ export class SwordArmy {
     const weight = 0.3;
     this.snakeTarget.x += (dx - this.snakeTarget.x) * weight;
     this.snakeTarget.y += (dy - this.snakeTarget.y) * weight;
+    // Invalidate SNAKE cache so next getPositions regenerates with new direction
+    delete this._modeCenters['SNAKE'];
+    delete this._modeDirs['SNAKE'];
   }
 
   /**

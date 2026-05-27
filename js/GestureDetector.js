@@ -183,7 +183,7 @@ export class GestureDetector {
     const lm = this.landmarks;
     let count = 0;
     for (const [mcp, pip, tip] of FINGERS) {
-      if (this._fingerExtension(lm, mcp, pip, tip) > 0.38) {
+      if (this._fingerExtension(lm, mcp, pip, tip) > 0.35) {
         count++;
       }
     }
@@ -220,17 +220,18 @@ export class GestureDetector {
     }
 
     // Map finger count to mode
+    // 0=fist(BALL), 1=pointing(SNAKE), 4+=open(METEOR/SCATTER)
     let target;
-    if (extCount <= 1) {
+    if (extCount === 0) {
       target = 'BALL';
-    } else if (extCount === 2) {
+    } else if (extCount === 1) {
       target = 'SNAKE';
     } else if (extCount >= 4 && isMovingDown) {
       target = 'METEOR';
     } else if (extCount >= 4) {
       target = 'SCATTER';
     } else {
-      // 3 fingers: ambiguous — stick with pending target to avoid resetting debounce
+      // 2-3 fingers: ambiguous — stick with pending target to avoid resetting debounce
       target = this._pendingMode || this._lastMode;
     }
 

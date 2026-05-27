@@ -71,17 +71,33 @@ let pipFrameCounter = 0;
 function loop() {
   requestAnimationFrame(loop);
 
-  // Gesture → spread
-  const openRatio = gestureDetector.getOpenRatio();
-  particleEngine.setSpreadRatio(openRatio);
-  controlPanel.updateGestureBar(openRatio);
-
-  // Gesture direction → rotation (stop when no hand)
-  if (gestureDetector.handDetected) {
-    const { dx, dy } = gestureDetector.getDirection();
-    particleEngine.setRotationVelocity(dx, dy);
-  } else {
+  // --- Gesture → ParticleEngine ---
+  // Priority: dual-hand > three-finger > single-hand > no-hand
+  if (gestureDetector.isDualHandDetected()) {
+    // Two hands: average spread controls zoom, model stays stationary
+    const dualRatio = gestureDetector.getDualHandOpenRatio();
+    particleEngine.setSpreadRatio(dualRatio);
     particleEngine.setRotationVelocity(0, 0);
+    particleEngine.setFrozen(false);
+    controlPanel.updateGestureBar(dualRatio);
+  } else if (gestureDetector.isThreeFingerMode()) {
+    // Three fingers: freeze model at current state
+    particleEngine.setFrozen(true);
+    particleEngine.setRotationVelocity(0, 0);
+    // Keep current gesture bar display (don't change on freeze)
+  } else {
+    // Normal single-hand operation
+    particleEngine.setFrozen(false);
+    const openRatio = gestureDetector.getOpenRatio();
+    particleEngine.setSpreadRatio(openRatio);
+    controlPanel.updateGestureBar(openRatio);
+
+    if (gestureDetector.handDetected) {
+      const { dx, dy } = gestureDetector.getDirection();
+      particleEngine.setRotationVelocity(dx, dy);
+    } else {
+      particleEngine.setRotationVelocity(0, 0);
+    }
   }
 
   // Update PIP every 3 frames (~20fps for webcam overlay)

@@ -18,6 +18,10 @@ export class ParticleEngine {
     this._targetRotVelX = 0;
     this._targetRotVelY = 0;
 
+    // Freeze state (three-finger gesture locks model in place)
+    this._frozen = false;
+    this._frozenSpread = 1.0;
+
     this._initScene();
     this._initParticles();
 
@@ -139,6 +143,22 @@ export class ParticleEngine {
   }
 
   /**
+   * Freeze/unfreeze the model. When frozen, spread and rotation are locked.
+   * @param {boolean} frozen
+   */
+  setFrozen(frozen) {
+    if (frozen && !this._frozen) {
+      // Capture current spread on freeze
+      this._frozenSpread = this.spread;
+      this._rotVelX = 0;
+      this._rotVelY = 0;
+      this._targetRotVelX = 0;
+      this._targetRotVelY = 0;
+    }
+    this._frozen = frozen;
+  }
+
+  /**
    * Change particle color
    * @param {string} hex - CSS hex color
    */
@@ -159,8 +179,13 @@ export class ParticleEngine {
    * Main animation loop — lerp positions toward targets
    */
   update() {
-    // Smooth spread transition
-    this.spread += (this.targetSpread - this.spread) * 0.08;
+    if (this._frozen) {
+      // Frozen: use captured spread, no rotation
+      this.spread += (this._frozenSpread - this.spread) * 0.08;
+    } else {
+      // Smooth spread transition
+      this.spread += (this.targetSpread - this.spread) * 0.08;
+    }
 
     const positions = this.points.geometry.attributes.position.array;
     const LERP_SPEED = 0.08;
@@ -177,13 +202,14 @@ export class ParticleEngine {
 
     this.points.geometry.attributes.position.needsUpdate = true;
 
-    // Rotation: smooth direction-driven velocity, with gentle auto-rotation fallback
-    this._rotVelX += (this._targetRotVelX - this._rotVelX) * 0.25;
-    this._rotVelY += (this._targetRotVelY - this._rotVelY) * 0.25;
+    if (!this._frozen) {
+      // Rotation: smooth direction-driven velocity
+      this._rotVelX += (this._targetRotVelX - this._rotVelX) * 0.25;
+      this._rotVelY += (this._targetRotVelY - this._rotVelY) * 0.25;
 
-    // Only rotate when gesture direction is active; stay still otherwise
-    this.points.rotation.y += this._rotVelY;
-    this.points.rotation.x += this._rotVelX;
+      this.points.rotation.y += this._rotVelY;
+      this.points.rotation.x += this._rotVelX;
+    }
 
     this.renderer.render(this.scene, this.camera);
   }

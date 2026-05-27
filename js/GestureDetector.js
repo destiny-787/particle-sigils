@@ -100,11 +100,11 @@ export class GestureDetector {
       const midTipX = (lm[INDEX_TIP].x + lm[MIDDLE_TIP].x) / 2;
       const midTipY = (lm[INDEX_TIP].y + lm[MIDDLE_TIP].y) / 2;
       // Direction from fingertips toward wrist = pointing direction
-      const rawDx = (wx - midTipX) * 7;
-      const rawDy = (midTipY - wy) * 7;
+      const rawDx = (wx - midTipX) * 8;
+      const rawDy = (midTipY - wy) * 8;
 
       // Smooth direction with fast EMA
-      const dirSpeed = 0.4;
+      const dirSpeed = 0.55;
       this._rawDirX += (rawDx - this._rawDirX) * dirSpeed;
       this._rawDirY += (rawDy - this._rawDirY) * dirSpeed;
       this._rawDirX = Math.max(-1, Math.min(1, this._rawDirX));
@@ -170,8 +170,8 @@ export class GestureDetector {
     const dot = tx * dx + ty * dy;
     const ratio = dot / dirLen2;
 
-    // ratio ~0-0.4: curled, ~0.5-0.8: partial, ~0.9+: extended
-    return Math.max(0, Math.min(1, (ratio - 0.4) / 0.7));
+    // ratio ~0-0.3: curled, ~0.4-0.7: partial, ~0.8+: extended
+    return Math.max(0, Math.min(1, (ratio - 0.3) / 0.8));
   }
 
   /**
@@ -183,7 +183,7 @@ export class GestureDetector {
     const lm = this.landmarks;
     let count = 0;
     for (const [mcp, pip, tip] of FINGERS) {
-      if (this._fingerExtension(lm, mcp, pip, tip) > 0.45) {
+      if (this._fingerExtension(lm, mcp, pip, tip) > 0.38) {
         count++;
       }
     }
@@ -212,7 +212,7 @@ export class GestureDetector {
    */
   getActiveMode() {
     const extCount = this._getExtendedFingerCount();
-    const isMovingDown = this._handVelocityY > 0.35;
+    const isMovingDown = this._handVelocityY > 0.5;
 
     if (!this.handDetected) {
       this._pendingMode = null;
@@ -230,17 +230,17 @@ export class GestureDetector {
     } else if (extCount >= 4) {
       target = 'SCATTER';
     } else {
-      // 3 fingers: keep current (could be sloppy 2 or 4)
-      target = this._lastMode;
+      // 3 fingers: ambiguous — stick with pending target to avoid resetting debounce
+      target = this._pendingMode || this._lastMode;
     }
 
-    // 120ms debounce
+    // 80ms debounce — faster response
     const now = performance.now();
     if (target !== this._pendingMode) {
       this._pendingMode = target;
       this._debounceStart = now;
     }
-    if (this._pendingMode && (now - this._debounceStart) >= 120) {
+    if (this._pendingMode && (now - this._debounceStart) >= 80) {
       this._lastMode = this._pendingMode;
     }
 

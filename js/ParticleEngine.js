@@ -357,13 +357,20 @@ export class ParticleEngine {
       return;
     }
 
-    // For other modes: clamp individual sword positions to screen bounds
+    // For other modes: clamp both base AND rendered positions to screen bounds
+    const positions = this.points.geometry.attributes.position.array;
     for (let i = 0; i < TOTAL_PARTICLES; i++) {
       const idx = i * 3;
+      // Clamp target positions
       this.basePositions[idx]     = Math.max(-BX, Math.min(BX, this.basePositions[idx]));
       this.basePositions[idx + 1] = Math.max(-BY, Math.min(BY, this.basePositions[idx + 1]));
       this.basePositions[idx + 2] = Math.max(-BZ, Math.min(BZ, this.basePositions[idx + 2]));
+      // Clamp rendered positions — prevents lerp from dragging swords off-screen
+      positions[idx]     = Math.max(-BX, Math.min(BX, positions[idx]));
+      positions[idx + 1] = Math.max(-BY, Math.min(BY, positions[idx + 1]));
+      positions[idx + 2] = Math.max(-BZ, Math.min(BZ, positions[idx + 2]));
     }
+    this.points.geometry.attributes.position.needsUpdate = true;
   }
 
   updateSnakeDirection(dx, dy) {
@@ -422,7 +429,7 @@ export class ParticleEngine {
           const newPos = swordArmy.getPositions('SNAKE');
           // Soft lerp for fluid following — body trails behind head movement
           for (let i = 0; i < TOTAL_PARTICLES * 3; i++) {
-            this.basePositions[i] += (newPos[i] - this.basePositions[i]) * 0.3;
+            this.basePositions[i] += (newPos[i] - this.basePositions[i]) * 0.45;
           }
           this._lastSnakeUpdate = now;
         }

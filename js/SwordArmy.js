@@ -220,16 +220,16 @@ export class SwordArmy {
     this._snakeHeadY += this._snakeVelY * step;
     this._snakeHeadZ += this._snakeVelZ * step;
 
-    // Soft-boundary: keep head within screen bounds accounting for strand width
-    // Strand half-width = 3.5 * 0.28 = 0.98, screen bounds X:±5.5 Y:±3.2 Z:±4
+    // HARD boundary: clamp head position immediately — no sword ever leaves screen
+    // This prevents the soft pull force from being overwhelmed by high velocity.
     const bx = 4.5, by = 3.0, bz = 3.0;
-    const pull = 6.0;
-    if (this._snakeHeadX > bx) this._snakeVelX -= pull * step;
-    if (this._snakeHeadX < -bx) this._snakeVelX += pull * step;
-    if (this._snakeHeadY > by) this._snakeVelY -= pull * step;
-    if (this._snakeHeadY < -by) this._snakeVelY += pull * step;
-    if (this._snakeHeadZ > bz) this._snakeVelZ -= pull * step;
-    if (this._snakeHeadZ < -bz) this._snakeVelZ += pull * step;
+    this._snakeHeadX = Math.max(-bx, Math.min(bx, this._snakeHeadX));
+    this._snakeHeadY = Math.max(-by, Math.min(by, this._snakeHeadY));
+    this._snakeHeadZ = Math.max(-bz, Math.min(bz, this._snakeHeadZ));
+    // Kill velocity component toward boundary to prevent sticking
+    if (this._snakeHeadX >= bx || this._snakeHeadX <= -bx) this._snakeVelX *= 0.2;
+    if (this._snakeHeadY >= by || this._snakeHeadY <= -by) this._snakeVelY *= 0.2;
+    if (this._snakeHeadZ >= bz || this._snakeHeadZ <= -bz) this._snakeVelZ *= 0.2;
 
     // Store position in ring buffer
     const h = this._snakePathHead;

@@ -85,7 +85,7 @@ function loop() {
       break;
     }
     case 'METEOR':
-      particleEngine.meteorOffsetY = gestureDetector.getMeteorVelocity();
+      particleEngine.meteorOffsetY -= gestureDetector.getMeteorVelocity() * 0.05;
       break;
   }
 

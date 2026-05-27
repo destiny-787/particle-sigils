@@ -4,7 +4,7 @@ import * as THREE from 'three';
 const TOTAL_PARTICLES = 60000;
 const TRAIL_FRAMES = 4;
 const TRAIL_FRAMES_METEOR = 8;
-const TRANSITION_MS = 2000;
+const TRANSITION_MS = 1000;
 const SWORD_COUNT = 3000;
 const PARTICLES_PER_SWORD = 20;
 
@@ -25,7 +25,6 @@ export class ParticleEngine {
     this.currentPositions = new Float32Array(TOTAL_PARTICLES * 3);
 
     // Trail
-    this._trailHistory = [];
     this._maxTrailFrames = TRAIL_FRAMES;
 
     // Meteor offset
@@ -124,6 +123,14 @@ export class ParticleEngine {
   }
 
   _initTrails() {
+    // Pre-allocated ring buffer: no per-frame allocations
+    this._trailRing = [];
+    this._trailWriteIdx = 0;
+    this._trailFrameCount = 0;
+    for (let i = 0; i < TRAIL_FRAMES_METEOR; i++) {
+      this._trailRing.push(new Float32Array(TOTAL_PARTICLES * 3));
+    }
+
     this.trailLayers = [];
     for (let f = 0; f < TRAIL_FRAMES_METEOR; f++) {
       const geom = new THREE.BufferGeometry();
@@ -170,7 +177,7 @@ export class ParticleEngine {
     this.isTransitioning = true;
 
     // Clear trail on mode switch
-    this._trailHistory = [];
+    this._trailFrameCount = 0;
   }
 
   _snapshotCurrentCenters() {
@@ -229,11 +236,11 @@ export class ParticleEngine {
         // Real-time snake: regenerate snake positions toward target
         if (swordArmy) {
           swordArmy.updateSnakeDirection(this._snakeDx, this._snakeDy);
-          // Only regenerate periodically to save perf
-          if (!this._lastSnakeUpdate || now - this._lastSnakeUpdate > 30) {
+          // Regenerate every other frame for responsiveness
+          if (!this._lastSnakeUpdate || now - this._lastSnakeUpdate > 16) {
             const newPos = swordArmy.getPositions('SNAKE');
             for (let i = 0; i < TOTAL_PARTICLES * 3; i++) {
-              this.basePositions[i] += (newPos[i] - this.basePositions[i]) * 0.5;
+              this.basePositions[i] += (newPos[i] - this.basePositions[i]) * 0.7;
             }
             this._lastSnakeUpdate = now;
           }
@@ -275,22 +282,21 @@ export class ParticleEngine {
   }
 
   _updateTrails() {
-    // Push current positions to trail history
-    this._trailHistory.push(new Float32Array(this.currentPositions));
-    if (this._trailHistory.length > this._maxTrailFrames) {
-      this._trailHistory.shift();
-    }
+    // Write into pre-allocated ring buffer (zero allocation)
+    this._trailRing[this._trailWriteIdx].set(this.currentPositions);
+    this._trailWriteIdx = (this._trailWriteIdx + 1) % TRAIL_FRAMES_METEOR;
+    if (this._trailFrameCount < TRAIL_FRAMES_METEOR) this._trailFrameCount++;
 
-    // Update trail layers
+    // Update trail layers from ring buffer (oldest = trailWriteIdx, newest = trailWriteIdx-1)
     for (let layerIdx = 0; layerIdx < this.trailLayers.length; layerIdx++) {
       const { points: trailPoints } = this.trailLayers[layerIdx];
-      const historyIdx = this._trailHistory.length - 1 - layerIdx;
 
-      if (historyIdx >= 0 && layerIdx < this._maxTrailFrames) {
+      if (layerIdx < this._trailFrameCount && layerIdx < this._maxTrailFrames) {
         trailPoints.visible = true;
+        // Read from ring: newest frame first (trailWriteIdx-1), then older
+        const readIdx = (this._trailWriteIdx - 1 - layerIdx + TRAIL_FRAMES_METEOR) % TRAIL_FRAMES_METEOR;
         const trailPos = trailPoints.geometry.attributes.position.array;
-        const hist = this._trailHistory[historyIdx];
-        trailPos.set(hist);
+        trailPos.set(this._trailRing[readIdx]);
         trailPoints.geometry.attributes.position.needsUpdate = true;
         trailPoints.material.opacity = 0.08 * (1 - layerIdx / this._maxTrailFrames);
       } else {

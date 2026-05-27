@@ -84,8 +84,17 @@ function loop() {
   // 3. Mode-specific gesture data
   switch (activeMode) {
     case 'SNAKE': {
-      const { dx, dy } = gestureDetector.getDirection();
-      particleEngine.updateSnakeDirection(dx, dy);
+      if (gestureDetector.handDetected) {
+        const { dx, dy } = gestureDetector.getDirection();
+        particleEngine.updateSnakeDirection(dx, dy);
+      } else {
+        // Auto-sway when no hand (keyboard mode)
+        const t = performance.now() * 0.001;
+        particleEngine.updateSnakeDirection(
+          Math.sin(t * 1.2) * 0.5,
+          Math.cos(t * 0.8) * 0.25
+        );
+      }
       break;
     }
     case 'METEOR':

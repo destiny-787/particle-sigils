@@ -130,7 +130,7 @@ export class SwordArmy {
     if (pathLen < 2) return;
 
     const halfStrands = (STRAND_COUNT - 1) / 2;
-    const spacing = 0.38;
+    const spacing = 0.28;
 
     let idx = 0;
     for (let s = 0; s < STRAND_COUNT; s++) {
@@ -218,8 +218,9 @@ export class SwordArmy {
     this._snakeHeadY += this._snakeVelY * step;
     this._snakeHeadZ += this._snakeVelZ * step;
 
-    // Soft-boundary: keep head within screen-visible range
-    const bx = 5.0, by = 3.0, bz = 3.5;
+    // Soft-boundary: keep head within screen bounds accounting for strand width
+    // Strand half-width = 3.5 * 0.28 = 0.98, screen bounds X:±5.5 Y:±3.2 Z:±4
+    const bx = 4.5, by = 3.0, bz = 3.0;
     const pull = 6.0;
     if (this._snakeHeadX > bx) this._snakeVelX -= pull * step;
     if (this._snakeHeadX < -bx) this._snakeVelX += pull * step;

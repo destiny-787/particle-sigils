@@ -223,8 +223,9 @@ export class GestureDetector {
   }
 
   /**
-   * Count extended fingers using orientation-invariant ratio method.
-   * A finger is extended if tip-to-wrist distance > mcp-to-wrist distance * 1.25.
+   * Count extended non-thumb fingers using orientation-invariant ratio method.
+   * Thumb is EXCLUDED — its MCP is too close to wrist, making the ratio
+   * method unreliable for thumb. Mode detection only uses the 4 other fingers.
    */
   _getExtendedFingerCount() {
     if (!this.landmarks) return 0;
@@ -232,7 +233,9 @@ export class GestureDetector {
     const wx = lm[WRIST].x, wy = lm[WRIST].y, wz = lm[WRIST].z || 0;
 
     let count = 0;
-    for (const [mcpIdx, _pipIdx, tipIdx] of FINGERS) {
+    // Skip thumb (index 0), only check index/middle/ring/pinky
+    for (let i = 1; i < FINGERS.length; i++) {
+      const [mcpIdx, _pipIdx, tipIdx] = FINGERS[i];
       if (this._fingerExtendRatio(lm, mcpIdx, tipIdx, wx, wy, wz) > EXTEND_RATIO) {
         count++;
       }

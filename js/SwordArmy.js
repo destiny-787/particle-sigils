@@ -11,6 +11,7 @@ export class SwordArmy {
   constructor() {
     this._modeCache = {};       // cached Float32Array centers per mode
     this.snakeTarget = { x: 0, y: 0 };
+    this.snakeTime = 0;         // propagating wave time for 3D flow
   }
 
   /**
@@ -71,7 +72,6 @@ export class SwordArmy {
    * The downward movement is handled by ParticleEngine group translation.
    */
   _genMeteor(c) {
-    // Use SCATTER-like spread (R=3.5) — swords stay scattered while falling
     const R = 3.5;
     const jitter = 0.2 * R;
     for (let i = 0; i < SWORD_COUNT; i++) {
@@ -85,26 +85,49 @@ export class SwordArmy {
   }
 
   /**
-   * SNAKE — longer, more spaced out.
-   * snakeTarget.{x,y} controls screen-plane translation (finger following).
+   * SNAKE — 3D sword-stream flowing through space.
+   * A helical coil that descends in Y while spiraling in X-Z,
+   * with time-based wave propagation for flowing animation.
+   * snakeTarget curves the head's direction in 3D.
    */
   _genSnake(c) {
-    const length = 8.0;
-    const startY = 4.0;
-    const waveAmpX = 1.2;
-    const waveAmpZ = 0.6;
+    const length = 10.0;       // total Y descent
+    const startY = 5.5;        // start above camera center
+    const turns = 2.2;         // full rotations
+    const time = this.snakeTime;
 
     for (let i = 0; i < SWORD_COUNT; i++) {
       const t = i / (SWORD_COUNT - 1);
-      const y = startY - t * length;
-      const x = Math.sin(t * Math.PI * 1.8) * waveAmpX;
-      const z = Math.cos(t * Math.PI * 1.8) * waveAmpZ;
 
-      // Apply snakeTarget as screen-plane translation
-      c[i*3]   = x + this.snakeTarget.x * 3.0;
-      c[i*3+1] = y + this.snakeTarget.y * 3.0;
-      c[i*3+2] = z;
+      // 3D helix: spirals in X-Z while descending in Y
+      const angle = t * Math.PI * 2 * turns + time * 1.2;
+      // Radius varies along the body — wider in middle, tapering at ends
+      const radius = 2.5 + Math.sin(t * Math.PI) * 1.0;
+      const baseX = Math.cos(angle) * radius;
+      const baseZ = Math.sin(angle) * radius;
+      const baseY = startY - t * length;
+
+      // Head follows finger with exponential influence decay toward tail
+      const influence = Math.exp(-t * 2.5);
+      const tx = this.snakeTarget.x;
+      const ty = this.snakeTarget.y;
+      // Finger X also pushes Z for 3D depth
+      const headX = tx * 6.0 * influence;
+      const headY = ty * 6.0 * influence;
+      const headZ = tx * 3.5 * influence * Math.cos(time * 0.7);
+
+      c[i*3]   = baseX + headX;
+      c[i*3+1] = baseY + headY;
+      c[i*3+2] = baseZ + headZ;
     }
+  }
+
+  /**
+   * Advance the snake's internal wave time for flowing animation.
+   */
+  updateSnakeTime(dt) {
+    this.snakeTime += dt;
+    delete this._modeCache['SNAKE']; // invalidate cache each frame
   }
 
   /**

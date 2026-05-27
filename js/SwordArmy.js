@@ -1,10 +1,10 @@
 // js/SwordArmy.js
-// Generates 3000 swords, each made of ~20 particles (tip + body + guard + hilt).
+// Generates 1000 swords, each made of 20 particles in a recognisable sword outline.
 // Four formation modes: BALL, SCATTER, METEOR, SNAKE.
 
-const SWORD_COUNT = 3000;
+const SWORD_COUNT = 1000;
 const PARTICLES_PER_SWORD = 20;
-const TOTAL_PARTICLES = 60000;
+const TOTAL_PARTICLES = SWORD_COUNT * PARTICLES_PER_SWORD; // 20000
 
 export const MODES = ['BALL', 'SCATTER', 'METEOR', 'SNAKE'];
 
@@ -62,48 +62,75 @@ export class SwordArmy {
       const py = pyn / plen;
       const pz = pzn / plen;
 
-      // Sword layout (20 particles, total length ~0.65):
-      //   tip(1) → blade(10) → guard(3) → hilt(6)
-      const bladeLen = 0.40;   // tip extends 0.40 forward
-      const hiltLen = 0.25;    // hilt extends 0.25 backward
-      const guardW = 0.06;     // guard half-width
+      // Sword outline (20 particles, total length ~0.55):
+      //   0: sharp tip
+      //   1-4: right blade edge (converging to tip)
+      //   5-8: left blade edge (converging to tip)
+      //   9-10: blade base
+      //   11-15: cross guard (wide bar)
+      //   16-19: hilt (2 pairs)
+      const bladeLen = 0.35;
+      const hiltLen = 0.20;
+      const guardHalfW = 0.07;
+      const bladeHalfW = 0.030;  // blade half-width at base (near guard)
 
-      // --- Particle 0: sharp tip at +bladeLen ---
-      positions[base]     = cx + dx * bladeLen;
-      positions[base + 1] = cy + dy * bladeLen;
-      positions[base + 2] = cz + dz * bladeLen;
+      const tipOff  = bladeLen;                        // +0.35
+      const e1Off   = bladeLen * 0.78;                 // +0.273
+      const e2Off   = bladeLen * 0.58;                 // +0.203
+      const e3Off   = bladeLen * 0.38;                 // +0.133
+      const e4Off   = bladeLen * 0.18;                 // +0.063
+      const baseOff = bladeLen * 0.06;                 // +0.021
+      const edgeW = [0.006, 0.012, 0.018, 0.026];     // width at each edge pair
+      const eOffsets = [e1Off, e2Off, e3Off, e4Off];
 
-      // --- Particles 1-10: blade body, evenly spaced from near-tip to near-guard ---
-      for (let b = 0; b < 10; b++) {
-        const offset = bladeLen * (1 - (b + 1) / 10);
-        const bi = base + (b + 1) * 3;
-        positions[bi]     = cx + dx * offset;
-        positions[bi + 1] = cy + dy * offset;
-        positions[bi + 2] = cz + dz * offset;
+      // 0: sharp tip
+      positions[base]     = cx + dx * tipOff;
+      positions[base + 1] = cy + dy * tipOff;
+      positions[base + 2] = cz + dz * tipOff;
+
+      // 1-4: right blade edge (perpendicular + direction offset)
+      for (let e = 0; e < 4; e++) {
+        const bi = base + (1 + e) * 3;
+        positions[bi]     = cx + dx * eOffsets[e] + px * edgeW[e];
+        positions[bi + 1] = cy + dy * eOffsets[e] + py * edgeW[e];
+        positions[bi + 2] = cz + dz * eOffsets[e] + pz * edgeW[e];
+      }
+      // 5-8: left blade edge (perpendicular - direction offset)
+      for (let e = 0; e < 4; e++) {
+        const bi = base + (5 + e) * 3;
+        positions[bi]     = cx + dx * eOffsets[e] - px * edgeW[e];
+        positions[bi + 1] = cy + dy * eOffsets[e] - py * edgeW[e];
+        positions[bi + 2] = cz + dz * eOffsets[e] - pz * edgeW[e];
       }
 
-      // --- Particles 11-13: cross guard at center (3 particles: left, center, right) ---
-      const gBase = base + 11 * 3;
-      // Center
-      positions[gBase]     = cx;
-      positions[gBase + 1] = cy;
-      positions[gBase + 2] = cz;
-      // Left
-      positions[gBase + 3] = cx + px * guardW;
-      positions[gBase + 4] = cy + py * guardW;
-      positions[gBase + 5] = cz + pz * guardW;
-      // Right
-      positions[gBase + 6] = cx - px * guardW;
-      positions[gBase + 7] = cy - py * guardW;
-      positions[gBase + 8] = cz - pz * guardW;
+      // 9-10: blade base at widest point
+      positions[base + 27] = cx + dx * baseOff + px * bladeHalfW;
+      positions[base + 28] = cy + dy * baseOff + py * bladeHalfW;
+      positions[base + 29] = cz + dz * baseOff + pz * bladeHalfW;
+      positions[base + 30] = cx + dx * baseOff - px * bladeHalfW;
+      positions[base + 31] = cy + dy * baseOff - py * bladeHalfW;
+      positions[base + 32] = cz + dz * baseOff - pz * bladeHalfW;
 
-      // --- Particles 14-19: hilt, 6 particles behind guard ---
-      for (let h = 0; h < 6; h++) {
-        const offset = -(h + 1) / 6 * hiltLen;
-        const hi = base + (14 + h) * 3;
-        positions[hi]     = cx + dx * offset;
-        positions[hi + 1] = cy + dy * offset;
-        positions[hi + 2] = cz + dz * offset;
+      // 11-15: cross guard at center (5 particles spanning ±guardHalfW)
+      for (let g = 0; g < 5; g++) {
+        const gw = (g - 2) / 2 * guardHalfW;  // -0.07, -0.035, 0, +0.035, +0.07
+        const gi = base + (11 + g) * 3;
+        positions[gi]     = cx + px * gw;
+        positions[gi + 1] = cy + py * gw;
+        positions[gi + 2] = cz + pz * gw;
+      }
+
+      // 16-19: hilt (2 pairs behind guard)
+      for (let h = 0; h < 2; h++) {
+        const ho = -(h + 1) / 2 * hiltLen;  // -0.10, -0.20
+        const hw = 0.010;  // narrow handle
+        const hi = base + (16 + h * 2) * 3;
+        positions[hi]     = cx + dx * ho + px * hw;
+        positions[hi + 1] = cy + dy * ho + py * hw;
+        positions[hi + 2] = cz + dz * ho + pz * hw;
+        positions[hi + 3] = cx + dx * ho - px * hw;
+        positions[hi + 4] = cy + dy * ho - py * hw;
+        positions[hi + 5] = cz + dz * ho - pz * hw;
       }
     }
 

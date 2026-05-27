@@ -1,12 +1,10 @@
 // js/ParticleEngine.js
 import * as THREE from 'three';
 
-const TOTAL_PARTICLES = 60000;
+const TOTAL_PARTICLES = 20000;   // 1000 swords × 20 particles
 const TRAIL_FRAMES = 4;
 const TRAIL_FRAMES_METEOR = 8;
 const TRANSITION_MS = 1000;
-const SWORD_COUNT = 3000;
-const PARTICLES_PER_SWORD = 20;
 
 export class ParticleEngine {
   constructor(container) {
@@ -20,7 +18,7 @@ export class ParticleEngine {
     this._targetCenters = null;
     this.transitionStart = 0;
 
-    // 60000 particle positions
+    // 20000 particle positions
     this.basePositions = new Float32Array(TOTAL_PARTICLES * 3);
     this.currentPositions = new Float32Array(TOTAL_PARTICLES * 3);
 

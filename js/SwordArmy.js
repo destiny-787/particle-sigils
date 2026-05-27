@@ -6,8 +6,8 @@ const SWORD_COUNT = 720;
 const TOTAL_PARTICLES = SWORD_COUNT;
 
 // Snake config
-const STRAND_COUNT = 8;
-const SWORDS_PER_STRAND = Math.floor(SWORD_COUNT / STRAND_COUNT); // 90
+const STRAND_COUNT = 6;
+const SWORDS_PER_STRAND = Math.floor(SWORD_COUNT / STRAND_COUNT); // 120
 const PATH_MAX = 400;  // ring buffer capacity for head position history
 
 export const MODES = ['BALL', 'SCATTER', 'METEOR', 'SNAKE'];
@@ -163,9 +163,11 @@ export class SwordArmy {
         const jitterY = (Math.random() - 0.5) * 0.06;
         const jitterZ = (Math.random() - 0.5) * 0.06;
 
-        c[idx * 3]     = px + perpX * offset + jitterX;
-        c[idx * 3 + 1] = py + jitterY;
-        c[idx * 3 + 2] = pz + perpZ * offset + jitterZ;
+        // Hard clamp to screen bounds — no sword ever leaves the visible area
+        const SBX = 5.2, SBY = 3.0, SBZ = 3.5;
+        c[idx * 3]     = Math.max(-SBX, Math.min(SBX, px + perpX * offset + jitterX));
+        c[idx * 3 + 1] = Math.max(-SBY, Math.min(SBY, py + jitterY));
+        c[idx * 3 + 2] = Math.max(-SBZ, Math.min(SBZ, pz + perpZ * offset + jitterZ));
         idx++;
       }
     }

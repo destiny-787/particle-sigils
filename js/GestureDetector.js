@@ -100,11 +100,11 @@ export class GestureDetector {
       const midTipX = (lm[INDEX_TIP].x + lm[MIDDLE_TIP].x) / 2;
       const midTipY = (lm[INDEX_TIP].y + lm[MIDDLE_TIP].y) / 2;
       // Direction from fingertips toward wrist = pointing direction
-      const rawDx = (wx - midTipX) * 5;
-      const rawDy = (midTipY - wy) * 5;
+      const rawDx = (wx - midTipX) * 7;
+      const rawDy = (midTipY - wy) * 7;
 
       // Smooth direction with fast EMA
-      const dirSpeed = 0.35;
+      const dirSpeed = 0.4;
       this._rawDirX += (rawDx - this._rawDirX) * dirSpeed;
       this._rawDirY += (rawDy - this._rawDirY) * dirSpeed;
       this._rawDirX = Math.max(-1, Math.min(1, this._rawDirX));
@@ -147,7 +147,7 @@ export class GestureDetector {
 
   /**
    * Finger extension amount (0=curled, 1=fully extended).
-   * Projects tip vector onto MCP→PIP direction.
+   * Projects tip onto MCP→PIP direction in 2D (ignores noisy MediaPipe z).
    * Orientation-invariant — works for any hand rotation.
    */
   _fingerExtension(lm, mcpIdx, pipIdx, tipIdx) {
@@ -155,29 +155,23 @@ export class GestureDetector {
     const pip = lm[pipIdx];
     const tip = lm[tipIdx];
 
-    // Direction from MCP to PIP (= the finger's natural forward direction)
+    // 2D direction from MCP to PIP (= finger's natural forward direction)
+    // Ignore z — MediaPipe z is noisy and reduces stability
     const dx = pip.x - mcp.x;
     const dy = pip.y - mcp.y;
-    const dz = (pip.z || 0) - (mcp.z || 0);
-    const dirLen2 = dx * dx + dy * dy + dz * dz;
+    const dirLen2 = dx * dx + dy * dy;
     if (dirLen2 < 0.0001) return 0;
 
-    // Tip position relative to MCP
+    // Tip position relative to MCP (2D)
     const tx = tip.x - mcp.x;
     const ty = tip.y - mcp.y;
-    const tz = (tip.z || 0) - (mcp.z || 0);
 
-    // How far the tip projects along the finger direction
-    const dot = tx * dx + ty * dy + tz * dz;
-
-    // Ratio: dot / dirLen2
-    // = 0 → tip at MCP (fully curled)
-    // = 1 → tip at PIP
-    // > 1.5 → tip well beyond PIP (fully extended)
+    // Project tip onto MCP→PIP direction
+    const dot = tx * dx + ty * dy;
     const ratio = dot / dirLen2;
 
-    // Map to [0, 1]: ratio 0.6 or less = curled, ratio 1.3+ = extended
-    return Math.max(0, Math.min(1, (ratio - 0.6) / 0.7));
+    // ratio ~0-0.4: curled, ~0.5-0.8: partial, ~0.9+: extended
+    return Math.max(0, Math.min(1, (ratio - 0.4) / 0.7));
   }
 
   /**
@@ -189,7 +183,7 @@ export class GestureDetector {
     const lm = this.landmarks;
     let count = 0;
     for (const [mcp, pip, tip] of FINGERS) {
-      if (this._fingerExtension(lm, mcp, pip, tip) > 0.55) {
+      if (this._fingerExtension(lm, mcp, pip, tip) > 0.45) {
         count++;
       }
     }

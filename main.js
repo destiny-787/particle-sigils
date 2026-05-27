@@ -12,7 +12,7 @@ const templateRegistry = new TemplateRegistry();
 const controlPanel = new ControlPanel();
 
 // Set initial template positions
-const initialPositions = templateRegistry.generate('heart');
+const initialPositions = templateRegistry.generate('magic_circle');
 particleEngine.setBasePositions(initialPositions);
 
 // --- Gesture Detector ---

@@ -5,7 +5,7 @@ export class ControlPanel {
     this.onTemplateChange = options.onTemplateChange || (() => {});
     this.onColorChange = options.onColorChange || (() => {});
     this.container = document.getElementById('control-bar');
-    this._activeTemplate = 'heart';
+    this._activeTemplate = 'magic_circle';
     this._activeColor = '#e94560';
     this._init();
   }

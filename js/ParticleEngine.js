@@ -337,21 +337,32 @@ export class ParticleEngine {
   /**
    * Clamp all base positions + group translation to visible screen bounds.
    * Camera at z=5.5, FOV 60° → visible half-height ≈ 3.18 at z=0.
+   * METEOR uses a reset-loop approach (fall through → reappear at top)
+   * to avoid squishing the scattered sphere.
    */
   _clampToScreen() {
     const BX = 5.5, BY = 3.2, BZ = 4.0;
 
-    // Clamp individual sword base positions
+    if (this.currentMode === 'METEOR') {
+      // METEOR: scattered sphere falls via group translation.
+      // Don't clamp individual positions — they define the sphere shape.
+      // Instead, reset group to top when swords have fallen through.
+      if (this.points.position.y < -7.0) {
+        this.points.position.y = 5.0;
+      }
+      // Also don't let group drift above top
+      if (this.points.position.y > 5.0) {
+        this.points.position.y = 5.0;
+      }
+      return;
+    }
+
+    // For other modes: clamp individual sword positions to screen bounds
     for (let i = 0; i < TOTAL_PARTICLES; i++) {
       const idx = i * 3;
       this.basePositions[idx]     = Math.max(-BX, Math.min(BX, this.basePositions[idx]));
       this.basePositions[idx + 1] = Math.max(-BY, Math.min(BY, this.basePositions[idx + 1]));
       this.basePositions[idx + 2] = Math.max(-BZ, Math.min(BZ, this.basePositions[idx + 2]));
-    }
-
-    // Clamp METEOR group fall — don't let swords fall below screen
-    if (this.currentMode === 'METEOR') {
-      this.points.position.y = Math.max(-BY, this.points.position.y);
     }
   }
 

@@ -81,22 +81,22 @@ function loop() {
     }
   }
 
-  // 3. Mode-specific gesture data
+  // 3. Always track snake direction (even outside SNAKE mode)
+  // This ensures the snake responds immediately when mode switches.
+  if (gestureDetector.handDetected) {
+    const { dx, dy } = gestureDetector.getDirection();
+    particleEngine.updateSnakeDirection(dx, dy);
+  } else {
+    // Auto-sway when no hand (keyboard mode)
+    const t = performance.now() * 0.001;
+    particleEngine.updateSnakeDirection(
+      Math.sin(t * 1.2) * 0.5,
+      Math.cos(t * 0.8) * 0.25
+    );
+  }
+
+  // 4. Mode-specific behavior
   switch (activeMode) {
-    case 'SNAKE': {
-      if (gestureDetector.handDetected) {
-        const { dx, dy } = gestureDetector.getDirection();
-        particleEngine.updateSnakeDirection(dx, dy);
-      } else {
-        // Auto-sway when no hand (keyboard mode)
-        const t = performance.now() * 0.001;
-        particleEngine.updateSnakeDirection(
-          Math.sin(t * 1.2) * 0.5,
-          Math.cos(t * 0.8) * 0.25
-        );
-      }
-      break;
-    }
     case 'METEOR':
       // Pass hand velocity to engine for fall speed boost
       particleEngine.meteorOffsetY = gestureDetector.handDetected

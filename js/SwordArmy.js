@@ -31,7 +31,7 @@ export class SwordArmy {
     this._snakeVelZ = 0;
     this._snakeYaw = 0;          // horizontal facing angle
     this._snakePitch = 0;        // vertical facing angle
-    this._snakeSpeed = 6.0;      // head speed
+    this._snakeSpeed = 8.0;      // head speed
 
     // Initialize path with a straight vertical line so snake is visible immediately
     this._initSnakePath();
@@ -186,7 +186,7 @@ export class SwordArmy {
     const targetPitch = -dy * Math.PI * 0.6;      // ±108° vertical
 
     // Smooth steering toward target
-    const steerRate = 5.0;
+    const steerRate = 8.0;
     this._snakeYaw += angleDelta(targetYaw, this._snakeYaw) * Math.min(1, steerRate * step);
     this._snakePitch += angleDelta(targetPitch, this._snakePitch) * Math.min(1, steerRate * step);
 
@@ -197,8 +197,8 @@ export class SwordArmy {
     const fwdZ = cosP * Math.cos(this._snakeYaw);
 
     // Accelerate toward target velocity
-    const accel = 12.0;
-    const damping = 4.0;
+    const accel = 18.0;
+    const damping = 5.0;
     const targetVX = fwdX * this._snakeSpeed;
     const targetVY = fwdY * this._snakeSpeed;
     const targetVZ = fwdZ * this._snakeSpeed;

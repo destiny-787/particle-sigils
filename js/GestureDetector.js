@@ -193,7 +193,7 @@ export class GestureDetector {
     // This prevents single-frame misdetections (e.g. 2 fingers briefly detected as 1)
     if (extCount !== this._stableFingerCount) {
       this._countChangeFrames++;
-      if (this._countChangeFrames >= 3) {
+      if (this._countChangeFrames >= 2) {
         this._stableFingerCount = extCount;
         this._countChangeFrames = 0;
       }

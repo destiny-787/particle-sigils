@@ -343,21 +343,17 @@ export class ParticleEngine {
   _clampToScreen() {
     const BX = 5.5, BY = 3.2, BZ = 4.0;
 
+    // METEOR group Y reset — sphere falls, reappears at top
     if (this.currentMode === 'METEOR') {
-      // METEOR: scattered sphere falls via group translation.
-      // Don't clamp individual positions — they define the sphere shape.
-      // Instead, reset group to top when swords have fallen through.
       if (this.points.position.y < -7.0) {
         this.points.position.y = 5.0;
       }
-      // Also don't let group drift above top
       if (this.points.position.y > 5.0) {
         this.points.position.y = 5.0;
       }
-      return;
     }
 
-    // For other modes: clamp both base AND rendered positions to screen bounds
+    // ALL modes: clamp both base AND rendered positions to screen bounds
     const positions = this.points.geometry.attributes.position.array;
     for (let i = 0; i < TOTAL_PARTICLES; i++) {
       const idx = i * 3;

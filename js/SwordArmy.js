@@ -108,8 +108,8 @@ export class SwordArmy {
    * Fall movement is handled by ParticleEngine group translation.
    */
   _genMeteor(c) {
-    const R = 3.5;
-    const jitter = 0.2 * R;
+    const R = 3.0;
+    const jitter = 0.15 * R;
     for (let i = 0; i < SWORD_COUNT; i++) {
       const theta = Math.random() * Math.PI * 2;
       const phi = Math.acos(2 * Math.random() - 1);

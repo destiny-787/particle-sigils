@@ -31,7 +31,7 @@ export class SwordArmy {
     this._snakeVelZ = 0;
     this._snakeYaw = 0;          // horizontal facing angle
     this._snakePitch = 0;        // vertical facing angle
-    this._snakeSpeed = 8.0;      // head speed
+    this._snakeSpeed = 4.0;      // head speed
 
     // Initialize path with a straight vertical line so snake is visible immediately
     this._initSnakePath();
@@ -88,10 +88,10 @@ export class SwordArmy {
     }
   }
 
-  /** Large sphere, R=3.5, bigger jitter */
+  /** Large sphere, R=2.8 */
   _genScatter(c) {
-    const R = 3.5;
-    const jitter = 0.15 * R;
+    const R = 2.8;
+    const jitter = 0.12 * R;
     const phi = Math.PI * (3 - Math.sqrt(5));
     for (let i = 0; i < SWORD_COUNT; i++) {
       const y = 1 - (i / (SWORD_COUNT - 1)) * 2;
@@ -164,7 +164,7 @@ export class SwordArmy {
         const jitterZ = (Math.random() - 0.5) * 0.06;
 
         // Hard clamp to screen bounds — no sword ever leaves the visible area
-        const SBX = 5.2, SBY = 3.0, SBZ = 3.5;
+        const SBX = 4.0, SBY = 2.5, SBZ = 3.0;
         c[idx * 3]     = Math.max(-SBX, Math.min(SBX, px + perpX * offset + jitterX));
         c[idx * 3 + 1] = Math.max(-SBY, Math.min(SBY, py + jitterY));
         c[idx * 3 + 2] = Math.max(-SBZ, Math.min(SBZ, pz + perpZ * offset + jitterZ));
@@ -184,11 +184,11 @@ export class SwordArmy {
 
     // Map 2D finger to 3D target yaw/pitch
     // dx → yaw (horizontal rotation), dy → pitch (vertical rotation)
-    const targetYaw = dx * Math.PI * 1.4;        // ±252° horizontal
-    const targetPitch = -dy * Math.PI * 0.6;      // ±108° vertical
+    const targetYaw = dx * Math.PI * 1.0;         // ±180° horizontal
+    const targetPitch = -dy * Math.PI * 0.4;       // ±72° vertical
 
     // Smooth steering toward target
-    const steerRate = 8.0;
+    const steerRate = 5.0;
     this._snakeYaw += angleDelta(targetYaw, this._snakeYaw) * Math.min(1, steerRate * step);
     this._snakePitch += angleDelta(targetPitch, this._snakePitch) * Math.min(1, steerRate * step);
 
@@ -222,7 +222,7 @@ export class SwordArmy {
 
     // HARD boundary: clamp head position immediately — no sword ever leaves screen
     // This prevents the soft pull force from being overwhelmed by high velocity.
-    const bx = 4.5, by = 3.0, bz = 3.0;
+    const bx = 3.5, by = 2.4, bz = 2.8;
     this._snakeHeadX = Math.max(-bx, Math.min(bx, this._snakeHeadX));
     this._snakeHeadY = Math.max(-by, Math.min(by, this._snakeHeadY));
     this._snakeHeadZ = Math.max(-bz, Math.min(bz, this._snakeHeadZ));

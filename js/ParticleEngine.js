@@ -341,7 +341,7 @@ export class ParticleEngine {
    * to avoid squishing the scattered sphere.
    */
   _clampToScreen() {
-    const BX = 5.5, BY = 3.2, BZ = 4.0;
+    const BX = 3.8, BY = 2.8, BZ = 3.0;
 
     // METEOR group Y reset — sphere falls, reappears at top
     if (this.currentMode === 'METEOR') {

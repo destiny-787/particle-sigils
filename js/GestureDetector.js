@@ -19,6 +19,9 @@ const FINGER_PAIRS = [
   [PINKY_MCP, PINKY_TIP],
 ];
 
+// Extended finger threshold (MCP-to-tip distance)
+const EXTENDED_THRESHOLD = 0.12;
+
 export class GestureDetector {
   constructor(options = {}) {
     this.openRatio = 0;
@@ -28,13 +31,16 @@ export class GestureDetector {
     this.onHandStatusChange = options.onHandStatusChange || (() => {});
     this.videoElement = options.videoElement || null;
 
-    // Direction tracking via frame-to-frame wrist delta
-    this._prevWristX = null;
-    this._prevWristY = null;
+    // Direction tracking via index+middle finger pointing from wrist
     this._rawDirX = 0;
     this._rawDirY = 0;
     this._smoothDirX = 0;
     this._smoothDirY = 0;
+
+    // Downward swipe velocity tracking
+    this._prevWrist = null;
+    this._handVelocityY = 0;
+    this._lastMode = 'BALL';
 
     this.hands = null;
     this.camera = null;
@@ -79,29 +85,58 @@ export class GestureDetector {
       if (!this.handDetected) {
         this.handDetected = true;
         this.onHandStatusChange(true);
-        this._prevWristX = null; // reset on re-entry
-        this._prevWristY = null;
       }
 
       this.landmarks = lm;
 
-      // --- Direction: frame-to-frame wrist delta ---
+      // --- Direction: index+middle finger pointing vector from wrist ---
       const wx = lm[WRIST].x;
       const wy = lm[WRIST].y;
+      const midTipX = (lm[INDEX_TIP].x + lm[MIDDLE_TIP].x) / 2;
+      const midTipY = (lm[INDEX_TIP].y + lm[MIDDLE_TIP].y) / 2;
 
-      if (this._prevWristX !== null) {
-        // Raw delta (in normalized coords, ~0-1 range), multiply to amplify
-        const rawDx = (wx - this._prevWristX) * 25;
-        const rawDy = (this._prevWristY - wy) * 25;  // inverted: y down in MediaPipe
-        // Clamp to [-1, 1] and smooth via exponential average
-        this._rawDirX = Math.max(-1, Math.min(1, this._rawDirX * 0.6 + rawDx * 0.4));
-        this._rawDirY = Math.max(-1, Math.min(1, this._rawDirY * 0.6 + rawDy * 0.4));
+      const rawDx = (wx - midTipX) * 7;
+      const rawDy = (midTipY - wy) * 7;
+
+      // Count extended fingers for robust pointing detection
+      const idxExt = Math.hypot(lm[INDEX_TIP].x - lm[INDEX_MCP].x, lm[INDEX_TIP].y - lm[INDEX_MCP].y);
+      const midExt = Math.hypot(lm[MIDDLE_TIP].x - lm[MIDDLE_MCP].x, lm[MIDDLE_TIP].y - lm[MIDDLE_MCP].y);
+      const ringExt = Math.hypot(lm[RING_TIP].x - lm[RING_MCP].x, lm[RING_TIP].y - lm[RING_MCP].y);
+      const pinkyExt = Math.hypot(lm[PINKY_TIP].x - lm[PINKY_MCP].x, lm[PINKY_TIP].y - lm[PINKY_MCP].y);
+      const thumbExt = Math.hypot(lm[THUMB_TIP].x - lm[THUMB_MCP].x, lm[THUMB_TIP].y - lm[THUMB_MCP].y);
+
+      const extCount = [thumbExt, idxExt, midExt, ringExt, pinkyExt].filter(d => d > EXTENDED_THRESHOLD).length;
+
+      // --- Hand Y velocity (for downward swipe / meteor detection) ---
+      if (!this._prevWrist) {
+        this._prevWrist = { y: lm[WRIST].y, time: performance.now() };
+        this._handVelocityY = 0;
+      } else {
+        const now = performance.now();
+        const dt = now - this._prevWrist.time;
+        if (dt > 30) {
+          // MediaPipe: y increases downward, so positive = moving down
+          const rawVel = (lm[WRIST].y - this._prevWrist.y) / (dt / 1000);
+          const SMOOTH = 0.3;
+          this._handVelocityY += (rawVel - this._handVelocityY) * SMOOTH;
+          this._prevWrist.y = lm[WRIST].y;
+          this._prevWrist.time = now;
+        }
       }
 
-      this._prevWristX = wx;
-      this._prevWristY = wy;
+      // Direction ONLY in pointing gesture: index+middle extended, 2-3 fingers total
+      // NOT open palm (4-5 extended), NOT fist (0-1 extended)
+      const isPointing = idxExt > EXTENDED_THRESHOLD
+                      && midExt > EXTENDED_THRESHOLD
+                      && extCount >= 2
+                      && extCount <= 3;
 
-      // --- Open/Close: fingertip-to-MCP distance (position-independent) ---
+      const extFactor = isPointing ? 1 : 0;
+
+      this._rawDirX = Math.max(-1, Math.min(1, this._rawDirX * 0.4 + rawDx * 0.6 * extFactor));
+      this._rawDirY = Math.max(-1, Math.min(1, this._rawDirY * 0.4 + rawDy * 0.6 * extFactor));
+
+      // --- Open/Close: fingertip-to-MCP distance (all 5 fingers) ---
       let totalDist = 0;
       for (const [mcpIdx, tipIdx] of FINGER_PAIRS) {
         const mcp = lm[mcpIdx];
@@ -113,16 +148,15 @@ export class GestureDetector {
       }
 
       const avgDist = totalDist / FINGER_PAIRS.length;
-      // Fist: MCP-to-tip ~0.08-0.12, Open: ~0.25-0.35
-      this.openRatio = Math.max(0, Math.min(1, (avgDist - 0.10) / 0.22));
+      this.openRatio = Math.max(0, Math.min(1, (avgDist - 0.07) / 0.28));
     } else {
       if (this.handDetected) {
         this.handDetected = false;
         this.onHandStatusChange(false);
-        this._prevWristX = null;
-        this._prevWristY = null;
         this._rawDirX = 0;
         this._rawDirY = 0;
+        this._prevWrist = null;
+        this._handVelocityY = 0;
       }
     }
   }
@@ -144,6 +178,56 @@ export class GestureDetector {
     this._smoothDirX += (this._rawDirX - this._smoothDirX) * SMOOTH;
     this._smoothDirY += (this._rawDirY - this._smoothDirY) * SMOOTH;
     return { dx: this._smoothDirX, dy: this._smoothDirY };
+  }
+
+  /**
+   * Returns current active mode based on finger count + velocity.
+   * @returns {string} 'BALL'|'SCATTER'|'METEOR'|'SNAKE'
+   */
+  getActiveMode() {
+    const extCount = this._getExtendedFingerCount();
+    const isMovingDown = this._handVelocityY > 0.3;
+
+    if (!this.handDetected) return this._lastMode || 'BALL';
+
+    if (extCount <= 1) {
+      this._lastMode = 'BALL';
+    } else if (extCount === 2) {
+      this._lastMode = 'SNAKE';
+    } else if (extCount >= 4 && isMovingDown) {
+      this._lastMode = 'METEOR';
+    } else if (extCount >= 4) {
+      this._lastMode = 'SCATTER';
+    }
+    // 3 fingers: keep last mode
+
+    return this._lastMode || 'BALL';
+  }
+
+  /**
+   * Count extended fingers using existing landmarks.
+   */
+  _getExtendedFingerCount() {
+    if (!this.landmarks) return 0;
+    const lm = this.landmarks;
+
+    const fingers = [
+      Math.hypot(lm[THUMB_TIP].x - lm[THUMB_MCP].x, lm[THUMB_TIP].y - lm[THUMB_MCP].y),
+      Math.hypot(lm[INDEX_TIP].x - lm[INDEX_MCP].x, lm[INDEX_TIP].y - lm[INDEX_MCP].y),
+      Math.hypot(lm[MIDDLE_TIP].x - lm[MIDDLE_MCP].x, lm[MIDDLE_TIP].y - lm[MIDDLE_MCP].y),
+      Math.hypot(lm[RING_TIP].x - lm[RING_MCP].x, lm[RING_TIP].y - lm[RING_MCP].y),
+      Math.hypot(lm[PINKY_TIP].x - lm[PINKY_MCP].x, lm[PINKY_TIP].y - lm[PINKY_MCP].y),
+    ];
+
+    return fingers.filter(d => d > EXTENDED_THRESHOLD).length;
+  }
+
+  /**
+   * Normalized downward velocity for meteor speed control.
+   * @returns {number} 0-1 normalized downward speed
+   */
+  getMeteorVelocity() {
+    return Math.max(0, Math.min(1, this._handVelocityY / 0.8));
   }
 
   /** Draw hand skeleton on canvas (no clear — caller draws video first) */

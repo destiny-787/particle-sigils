@@ -19,8 +19,8 @@ const FINGER_PAIRS = [
   [PINKY_MCP, PINKY_TIP],
 ];
 
-// Extended finger threshold (MCP-to-tip distance)
-const EXTENDED_THRESHOLD = 0.12;
+// Extended finger threshold (MCP-to-tip distance) — lowered for better 2-finger detection
+const EXTENDED_THRESHOLD = 0.09;
 
 export class GestureDetector {
   constructor(options = {}) {
@@ -41,6 +41,10 @@ export class GestureDetector {
     this._prevWrist = null;
     this._handVelocityY = 0;
     this._lastMode = 'BALL';
+
+    // Hysteresis for stable finger count (prevents single-frame misdetection)
+    this._stableFingerCount = 0;
+    this._countChangeFrames = 0;
 
     this.hands = null;
     this.camera = null;
@@ -185,13 +189,29 @@ export class GestureDetector {
 
     if (!this.handDetected) return this._lastMode || 'BALL';
 
-    if (extCount <= 1) {
+    // Hysteresis: require 3 consecutive frames to confirm finger count change
+    // This prevents single-frame misdetections (e.g. 2 fingers briefly detected as 1)
+    if (extCount !== this._stableFingerCount) {
+      this._countChangeFrames++;
+      if (this._countChangeFrames >= 3) {
+        this._stableFingerCount = extCount;
+        this._countChangeFrames = 0;
+      }
+      // Use the still-stable count until hysteresis confirms the change
+      // (fall through to mode decision using stable count)
+    } else {
+      this._countChangeFrames = 0;
+    }
+
+    const count = this._stableFingerCount;
+
+    if (count <= 1) {
       this._lastMode = 'BALL';
-    } else if (extCount === 2) {
+    } else if (count === 2) {
       this._lastMode = 'SNAKE';
-    } else if (extCount >= 4 && isMovingDown) {
+    } else if (count >= 4 && isMovingDown) {
       this._lastMode = 'METEOR';
-    } else if (extCount >= 4) {
+    } else if (count >= 4) {
       this._lastMode = 'SCATTER';
     }
     // 3 fingers: keep last mode

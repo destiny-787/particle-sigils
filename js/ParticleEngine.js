@@ -334,6 +334,27 @@ export class ParticleEngine {
     return snap;
   }
 
+  /**
+   * Clamp all base positions + group translation to visible screen bounds.
+   * Camera at z=5.5, FOV 60° → visible half-height ≈ 3.18 at z=0.
+   */
+  _clampToScreen() {
+    const BX = 5.5, BY = 3.2, BZ = 4.0;
+
+    // Clamp individual sword base positions
+    for (let i = 0; i < TOTAL_PARTICLES; i++) {
+      const idx = i * 3;
+      this.basePositions[idx]     = Math.max(-BX, Math.min(BX, this.basePositions[idx]));
+      this.basePositions[idx + 1] = Math.max(-BY, Math.min(BY, this.basePositions[idx + 1]));
+      this.basePositions[idx + 2] = Math.max(-BZ, Math.min(BZ, this.basePositions[idx + 2]));
+    }
+
+    // Clamp METEOR group fall — don't let swords fall below screen
+    if (this.currentMode === 'METEOR') {
+      this.points.position.y = Math.max(-BY, this.points.position.y);
+    }
+  }
+
   updateSnakeDirection(dx, dy) {
     this._snakeDx = dx;
     this._snakeDy = dy;
@@ -403,6 +424,9 @@ export class ParticleEngine {
     if (this.currentMode !== 'METEOR' && Math.abs(this.points.position.y) > 0.005) {
       this.points.position.y *= 0.85;
     }
+
+    // 2c. Screen boundary clamping — keep all swords visible
+    this._clampToScreen();
 
     // 3. Trail update
     this._updateTrails();

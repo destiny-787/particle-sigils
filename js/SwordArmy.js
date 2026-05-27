@@ -218,15 +218,15 @@ export class SwordArmy {
     this._snakeHeadY += this._snakeVelY * step;
     this._snakeHeadZ += this._snakeVelZ * step;
 
-    // Soft-boundary: keep head within reasonable range
-    const bound = 8.0;
-    const pull = 2.0;
-    if (this._snakeHeadX > bound) this._snakeVelX -= pull * step;
-    if (this._snakeHeadX < -bound) this._snakeVelX += pull * step;
-    if (this._snakeHeadY > bound) this._snakeVelY -= pull * step;
-    if (this._snakeHeadY < -bound) this._snakeVelY += pull * step;
-    if (this._snakeHeadZ > bound) this._snakeVelZ -= pull * step;
-    if (this._snakeHeadZ < -bound) this._snakeVelZ += pull * step;
+    // Soft-boundary: keep head within screen-visible range
+    const bx = 5.0, by = 3.0, bz = 3.5;
+    const pull = 6.0;
+    if (this._snakeHeadX > bx) this._snakeVelX -= pull * step;
+    if (this._snakeHeadX < -bx) this._snakeVelX += pull * step;
+    if (this._snakeHeadY > by) this._snakeVelY -= pull * step;
+    if (this._snakeHeadY < -by) this._snakeVelY += pull * step;
+    if (this._snakeHeadZ > bz) this._snakeVelZ -= pull * step;
+    if (this._snakeHeadZ < -bz) this._snakeVelZ += pull * step;
 
     // Store position in ring buffer
     const h = this._snakePathHead;
